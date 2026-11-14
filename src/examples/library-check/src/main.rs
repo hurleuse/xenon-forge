@@ -13,6 +13,7 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+use core::alloc::Allocator;
 use core::alloc::GlobalAlloc;
 use core::alloc::Layout;
 use core::cell::Cell;
@@ -835,6 +836,48 @@ fn check_pool() -> Outcome {
         values.iter().sum::<u32>() == 499_500,
         "vector contents changed"
     );
+
+    // A collection with a pool tag of its own, through `Allocator`. The
+    // vector grows from empty, so its blocks are allocated, grown and freed
+    // in that tag.
+    let collection = PoolAllocator::new(PoolTag::new(*b"LCol"));
+    let mut words = Vec::new_in(collection);
+    words.extend(0..1000u32);
+    ensure!(
+        words.iter().sum::<u32>() == 499_500,
+        "vector in the collection tag changed"
+    );
+
+    #[repr(align(64))]
+    struct Line([u8; 64]);
+    let mut lines = Vec::with_capacity_in(4, collection);
+    lines.extend((0..4u8).map(|i| Line([i; 64])));
+    ensure!(
+        lines.as_ptr().addr().is_multiple_of(64),
+        "64-byte elements at {:p}",
+        lines.as_ptr()
+    );
+    ensure!(
+        lines
+            .iter()
+            .zip(0u8..)
+            .all(|(line, i)| line.0.iter().all(|&byte| byte == i)),
+        "64-byte elements changed"
+    );
+
+    // Zero-sized requests do not reach the pool.
+    let Ok(zero) = Layout::from_size_align(0, 16) else {
+        fail!("layout 0/16 rejected");
+    };
+    let Ok(block) = collection.allocate(zero) else {
+        fail!("zero-sized allocation failed");
+    };
+    ensure!(
+        block.cast::<u8>().addr().get().is_multiple_of(16),
+        "zero-sized block at {block:p} is not aligned to 16"
+    );
+    // SAFETY: allocated above with the same layout.
+    unsafe { collection.deallocate(block.cast(), zero) };
 
     Outcome::Pass
 }

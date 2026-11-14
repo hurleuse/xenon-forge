@@ -2,7 +2,7 @@
 name = "xbox360"
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.100"
 description = "Safe Xbox 360 kernel and XAM interfaces for no_std code and for what std does not cover"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/landaire/xenon-forge"

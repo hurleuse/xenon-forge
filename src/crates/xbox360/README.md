@@ -49,6 +49,13 @@ static ALLOCATOR: xbox360::pool::PoolAllocator =
     xbox360::pool::PoolAllocator::new(xbox360::pool::PoolTag::new(*b"Titl"));
 ```
 
+Give one collection its own pool tag, so you can tell its blocks apart in the kernel pool. This works with std titles too:
+
+```rust,ignore
+let tag = xbox360::pool::PoolTag::new(*b"Snd ");
+let mut samples = Vec::with_capacity_in(4096, xbox360::pool::PoolAllocator::new(tag));
+```
+
 Share state between threads with a kernel spin lock or critical section:
 
 ```rust,ignore

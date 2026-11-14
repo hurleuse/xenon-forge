@@ -17,7 +17,11 @@
 //! 64-bit, running 32-bit code, so doubleword reservations and `ld`/`std`
 //! work, and 8-byte atomic loads and stores are single `ld`/`std`
 //! instructions, which are single-copy atomic when aligned.
+//!
+//! Constant evaluation has no reservations, so there the entry points run the
+//! plain intrinsics.
 
+use crate::intrinsics::{self, AtomicOrdering as AO, const_eval_select};
 use crate::mem::size_of;
 
 /// Protected compare-and-swap on an aligned 32-bit word. Stores `new` iff the
@@ -111,36 +115,52 @@ unsafe fn doubleword_cas(ptr: *mut u64, old: u64, new: u64) -> u64 {
 
 /// Single-copy atomic load of an aligned doubleword with one `ld`.
 #[inline]
-pub(super) unsafe fn load_doubleword(ptr: *const u64) -> u64 {
-    let (high, low): (u32, u32);
-    unsafe {
-        crate::arch::asm!(
-            "ld     {value}, 0({p})",
-            "srdi   {high}, {value}, 32",
-            "clrldi {low}, {value}, 32",
-            p = in(reg) ptr,
-            value = out(reg) _,
-            high = out(reg) high,
-            low = out(reg) low,
-            options(nostack, readonly, preserves_flags),
-        );
-    }
-    (u64::from(high) << 32) | u64::from(low)
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn load_doubleword(ptr: *const u64) -> u64 {
+    const_eval_select!(
+        @capture { ptr: *const u64 } -> u64:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { ptr.read() }
+        } else {
+            let (high, low): (u32, u32);
+            unsafe {
+                crate::arch::asm!(
+                    "ld     {value}, 0({p})",
+                    "srdi   {high}, {value}, 32",
+                    "clrldi {low}, {value}, 32",
+                    p = in(reg) ptr,
+                    value = out(reg) _,
+                    high = out(reg) high,
+                    low = out(reg) low,
+                    options(nostack, readonly, preserves_flags),
+                );
+            }
+            (u64::from(high) << 32) | u64::from(low)
+        }
+    )
 }
 
 /// Single-copy atomic store of an aligned doubleword with one `std`.
 #[inline]
-pub(super) unsafe fn store_doubleword(ptr: *mut u64, value: u64) {
-    unsafe {
-        crate::arch::asm!(
-            "rldimi {low}, {high}, 32, 0",
-            "std    {low}, 0({p})",
-            p = in(reg) ptr,
-            high = in(reg) (value >> 32) as u32,
-            low = inout(reg) value as u32 => _,
-            options(nostack, preserves_flags),
-        );
-    }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn store_doubleword(ptr: *mut u64, value: u64) {
+    const_eval_select!(
+        @capture { ptr: *mut u64, value: u64 }:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { ptr.write(value) }
+        } else {
+            unsafe {
+                crate::arch::asm!(
+                    "rldimi {low}, {high}, 32, 0",
+                    "std    {low}, 0({p})",
+                    p = in(reg) ptr,
+                    high = in(reg) (value >> 32) as u32,
+                    low = inout(reg) value as u32 => _,
+                    options(nostack, preserves_flags),
+                );
+            }
+        }
+    )
 }
 
 /// Bytes of a doubleword atomic.
@@ -243,117 +263,213 @@ fn sext(v: u32, size: usize) -> i32 {
     }
 }
 
-pub(super) unsafe fn swap<T: Copy>(dst: *mut T, val: T) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |_| v) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |_| v) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn swap<T: Copy>(dst: *mut T, val: T) -> T {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, val: T } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_xchg::<T, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |_| v) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |_| v) }
+        }
+    )
 }
-pub(super) unsafe fn add<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| c.wrapping_add(v)) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| c.wrapping_add(v)) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn add<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_xadd::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| c.wrapping_add(v)) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| c.wrapping_add(v)) }
+        }
+    )
 }
-pub(super) unsafe fn sub<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| c.wrapping_sub(v)) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| c.wrapping_sub(v)) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn sub<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_xsub::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| c.wrapping_sub(v)) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| c.wrapping_sub(v)) }
+        }
+    )
 }
-pub(super) unsafe fn and<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| c & v) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| c & v) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn and<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_and::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| c & v) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| c & v) }
+        }
+    )
 }
-pub(super) unsafe fn nand<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| !(c & v)) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| !(c & v)) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn nand<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_nand::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| !(c & v)) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| !(c & v)) }
+        }
+    )
 }
-pub(super) unsafe fn or<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| c | v) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| c | v) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn or<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_or::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| c | v) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| c | v) }
+        }
+    )
 }
-pub(super) unsafe fn xor<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| c ^ v) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| c ^ v) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn xor<T: Copy, U: Copy>(dst: *mut T, val: U) -> T {
+    const_eval_select!(
+        @capture[T: Copy, U: Copy] { dst: *mut T, val: U } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_xor::<T, U, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| c ^ v) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| c ^ v) }
+        }
+    )
 }
-pub(super) unsafe fn max<T: Copy>(dst: *mut T, val: T) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| if (c as i64) >= (v as i64) { c } else { v }) };
-    }
-    let size = size_of::<T>();
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| if sext(c, size) >= sext(v, size) { c } else { v }) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn max<T: Copy>(dst: *mut T, val: T) -> T {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, val: T } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_max::<T, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| if (c as i64) >= (v as i64) { c } else { v }) };
+            }
+            let size = size_of::<T>();
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| if sext(c, size) >= sext(v, size) { c } else { v }) }
+        }
+    )
 }
-pub(super) unsafe fn min<T: Copy>(dst: *mut T, val: T) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| if (c as i64) <= (v as i64) { c } else { v }) };
-    }
-    let size = size_of::<T>();
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| if sext(c, size) <= sext(v, size) { c } else { v }) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn min<T: Copy>(dst: *mut T, val: T) -> T {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, val: T } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_min::<T, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| if (c as i64) <= (v as i64) { c } else { v }) };
+            }
+            let size = size_of::<T>();
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| if sext(c, size) <= sext(v, size) { c } else { v }) }
+        }
+    )
 }
-pub(super) unsafe fn umax<T: Copy>(dst: *mut T, val: T) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| if c >= v { c } else { v }) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| if c >= v { c } else { v }) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn umax<T: Copy>(dst: *mut T, val: T) -> T {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, val: T } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_umax::<T, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| if c >= v { c } else { v }) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| if c >= v { c } else { v }) }
+        }
+    )
 }
-pub(super) unsafe fn umin<T: Copy>(dst: *mut T, val: T) -> T {
-    if size_of::<T>() == DOUBLEWORD {
-        let v = unsafe { to_u64(val) };
-        return unsafe { rmw64(dst, |c| if c <= v { c } else { v }) };
-    }
-    let v = unsafe { to_u32(val) };
-    unsafe { rmw(dst, |c| if c <= v { c } else { v }) }
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn umin<T: Copy>(dst: *mut T, val: T) -> T {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, val: T } -> T:
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_umin::<T, { AO::SeqCst }>(dst, val) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let v = unsafe { to_u64(val) };
+                return unsafe { rmw64(dst, |c| if c <= v { c } else { v }) };
+            }
+            let v = unsafe { to_u32(val) };
+            unsafe { rmw(dst, |c| if c <= v { c } else { v }) }
+        }
+    )
 }
 
 /// Compare-exchange on a `size`-byte field. Returns `(value, succeeded)`.
-pub(super) unsafe fn compare_exchange<T: Copy>(dst: *mut T, old: T, new: T) -> (T, bool) {
-    if size_of::<T>() == DOUBLEWORD {
-        let (o, n) = unsafe { (to_u64(old), to_u64(new)) };
-        let seen = unsafe { doubleword_cas(dst as *mut u64, o, n) };
-        return (unsafe { from_u64::<T>(seen) }, seen == o);
-    }
-    let size = size_of::<T>();
-    let (ap, shift, wmask) = field(dst as usize, size);
-    let o = unsafe { to_u32(old) };
-    let n = unsafe { to_u32(new) };
-    loop {
-        let word = unsafe { ap.read_volatile() };
-        let cur = (word >> shift) & wmask;
-        if cur != o {
-            return (unsafe { from_u32::<T>(cur) }, false);
+#[rustc_const_unstable(feature = "const_atomic", issue = "160078")]
+pub(super) const unsafe fn compare_exchange<T: Copy>(dst: *mut T, old: T, new: T) -> (T, bool) {
+    const_eval_select!(
+        @capture[T: Copy] { dst: *mut T, old: T, new: T } -> (T, bool):
+        if const #[rustc_const_unstable(feature = "const_atomic", issue = "160078")] {
+            unsafe { intrinsics::atomic_cxchg::<T, { AO::SeqCst }, { AO::SeqCst }>(dst, old, new) }
+        } else {
+            if size_of::<T>() == DOUBLEWORD {
+                let (o, n) = unsafe { (to_u64(old), to_u64(new)) };
+                let seen = unsafe { doubleword_cas(dst as *mut u64, o, n) };
+                return (unsafe { from_u64::<T>(seen) }, seen == o);
+            }
+            let size = size_of::<T>();
+            let (ap, shift, wmask) = field(dst as usize, size);
+            let o = unsafe { to_u32(old) };
+            let n = unsafe { to_u32(new) };
+            loop {
+                let word = unsafe { ap.read_volatile() };
+                let cur = (word >> shift) & wmask;
+                if cur != o {
+                    return (unsafe { from_u32::<T>(cur) }, false);
+                }
+                let neww = (word & !(wmask << shift)) | (n << shift);
+                if unsafe { word_cas(ap, word, neww) } == word {
+                    return (unsafe { from_u32::<T>(o) }, true);
+                }
+            }
         }
-        let neww = (word & !(wmask << shift)) | (n << shift);
-        if unsafe { word_cas(ap, word, neww) } == word {
-            return (unsafe { from_u32::<T>(o) }, true);
-        }
-    }
+    )
 }

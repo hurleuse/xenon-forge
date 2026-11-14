@@ -831,6 +831,11 @@ pub fn set_perm(p: &Path, perm: FilePermissions) -> io::Result<()> {
     .set_permissions(perm)
 }
 
+/// The kernel has no links, so this is [`set_perm`].
+pub fn set_perm_nofollow(p: &Path, perm: FilePermissions) -> io::Result<()> {
+    set_perm(p, perm)
+}
+
 pub fn set_times(p: &Path, times: FileTimes) -> io::Result<()> {
     File::open_object(p, AccessMask::WRITE_ATTRIBUTES, CreateDisposition::Open, CreateOptions::empty())?
         .set_times(times)

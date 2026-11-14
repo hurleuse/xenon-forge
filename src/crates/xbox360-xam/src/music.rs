@@ -421,7 +421,7 @@ where
     /// pend is a failure, as in 0x921DB1D8. `scratch` holds at least
     /// [`LISTING_SCRATCH_SIZE`] bytes, 4-byte aligned.
     pub fn start(
-        mut player: P,
+        player: P,
         mut scratch: S,
         request: SongListing<'_>,
         count: u32,

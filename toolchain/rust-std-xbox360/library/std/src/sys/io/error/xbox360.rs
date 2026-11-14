@@ -8,6 +8,7 @@
 //! later `xbox360-sys` that names more statuses does not move them out of
 //! these tables.
 
+use crate::fmt;
 use crate::io::ErrorKind;
 
 /// 0: no backend reports errors through the thread's last error.
@@ -23,15 +24,15 @@ pub fn decode_error_kind(code: i32) -> ErrorKind {
     if code < 0 { status_kind(code as u32) } else { win32_error_kind(code as u32) }
 }
 
-pub fn error_string(code: i32) -> String {
+pub fn format_error(code: i32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     if code < 0 {
         let status = code as u32;
         match status_text(status) {
-            Some(text) => format!("{text}, kernel status {status:#010x}"),
-            None => format!("kernel status {status:#010x}"),
+            Some(text) => write!(f, "{text}, kernel status {status:#010x}"),
+            None => write!(f, "kernel status {status:#010x}"),
         }
     } else {
-        win32_error_text(code as u32).unwrap_or("win32 error").to_string()
+        f.write_str(win32_error_text(code as u32).unwrap_or("win32 error"))
     }
 }
 

@@ -1,6 +1,6 @@
 # Rust std backend for powerpc-unknown-xbox360
 
-An overlay that teaches Rust std (1.98 rust-src) about the `xbox360` target OS, so `-Zbuild-std=std,panic_abort` produces a working std for the Xbox 360 devkit.
+An overlay that teaches Rust std (1.100 rust-src) about the `xbox360` target OS, so `-Zbuild-std=std,panic_abort` produces a working std for the Xbox 360 devkit.
 
 std built with this overlay runs on real hardware: allocator, `println!` (DbgPrint), `Instant`/`SystemTime`, `std::net` TCP/UDP over NetDll, `std::thread`, `Mutex`/`Condvar`/`RwLock`/`Once`/parking, kernel-TLS `thread_local`, `std::fs` over the NT file API, `std::path` with `\` separators, command-line arguments, and random hash keys from `XeCryptRandom`. `src/examples/stdcheck/run.sh` checks the file system, path, network and random backends on a development kit.
 
@@ -29,7 +29,7 @@ Buck2 builds this variant as `xbox360//sysroot:std-system` (`std = "system"` of 
 
 ## Synchronization
 
-std uses its futex-based `Mutex`, `Condvar`, `RwLock`, `Once` and thread parker for xbox360. The kernel has no futex, keyed event or wait-on-address service, so `sys/pal/xbox360/futex.rs` provides a wait-on-address table:
+std uses its futex-based `Mutex`, `Condvar`, `RwLock`, `Once` and thread parker for xbox360. The kernel has no futex, keyed event or wait-on-address service, so `sys/sync/futex/xbox360.rs` provides a wait-on-address table:
 - A futex address hashes to one of 64 buckets. Each bucket holds a kernel spin lock and a FIFO list of waiters.
 - A waiter initializes a kernel event on its own stack (`KeInitializeEvent`), checks the futex value and links itself under the bucket lock, then blocks in `KeWaitForSingleObject` with the requested timeout.
 - A wake unlinks matching waiters and sets their events (`KeSetEvent`) while it holds the bucket lock. `futex_wake` reports whether it woke a waiter.
@@ -84,7 +84,8 @@ Binding a loopback address stopped a development kit in an assertion of the netw
 Backend files, under `library/`:
 - `std/Cargo.toml` - the `xbox360-sys` dependency
 - `Cargo.lock` and `vendor/xbox360-sys-<version>` - its lock entry and the published crate. rust-src resolves std's dependencies from `library/vendor` only, so `-Zbuild-std` needs the vendored copy. Buck downloads the crate from crates.io instead (`sysroot/crates.bzl`).
-- `std/src/sys/pal/xbox360/{mod,common,futex}.rs` - PAL core, kernel wait intervals, and the futex
+- `std/src/sys/pal/xbox360/{mod,common}.rs` - PAL core and kernel wait intervals
+- `std/src/sys/sync/futex/xbox360.rs` - the futex
 - `std/src/sys/alloc/xbox360.rs` - global allocator over ExAllocatePoolWithTag/ExFreePool
 - `std/src/sys/stdio/xbox360.rs` - stdout/stderr over DbgPrint
 - `std/src/sys/time/xbox360.rs` - Instant via the PPC timebase, SystemTime via KeQuerySystemTime

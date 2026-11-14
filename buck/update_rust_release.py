@@ -25,7 +25,7 @@ RUST_TOOLCHAIN_TOML = HERE.parent / "rust-toolchain.toml"
 OUTPUT = HERE / "rust_release.bzl"
 DIST_URL = "https://static.rust-lang.org/dist"
 # Only an exact release pins the same archives for rustup and Buck2;
-# `stable` or `1.98` would move for rustup but not for Buck2.
+# `stable` or `1.100` would move for rustup but not for Buck2.
 RELEASE_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 
 # Components that Buck2 runs: rustc and rustdoc, the host standard

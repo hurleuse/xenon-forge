@@ -92,7 +92,7 @@ SYSROOT_CRATES = {
         "root": "src/lib.rs",
         "version": "0.17.1"
     },
-    "libc@0.2.185": {
+    "libc@0.2.189": {
         "build_script": {
             "edition": "2021",
             "root": "build.rs"
@@ -108,14 +108,15 @@ SYSROOT_CRATES = {
             "rustc-std-workspace-core"
         ],
         "name": "libc",
-        "registry_sha256": "52ff2c0fe9bc6cb6b14a0592c2ff4fa9ceb83eea9db979b0487cd054946a2b8f",
+        "registry_sha256": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
         "root": "src/lib.rs",
-        "version": "0.2.185"
+        "version": "0.2.189"
     },
     "panic_abort@0.0.0": {
         "build_script": None,
         "crate": "panic_abort",
         "deps": {
+            "alloc": "alloc@0.0.0",
             "core": "rustc-std-workspace-core@1.99.0"
         },
         "edition": "2024",
@@ -131,7 +132,7 @@ SYSROOT_CRATES = {
         "deps": {
             "alloc": "alloc@0.0.0",
             "core": "rustc-std-workspace-core@1.99.0",
-            "libc": "libc@0.2.185",
+            "libc": "libc@0.2.189",
             "unwind": "unwind@0.0.0"
         },
         "edition": "2024",
@@ -159,7 +160,7 @@ SYSROOT_CRATES = {
         "root": "proc_macro/src/lib.rs",
         "version": "0.0.0"
     },
-    "rustc-demangle@0.1.27": {
+    "rustc-demangle@0.1.28": {
         "build_script": None,
         "crate": "rustc_demangle",
         "deps": {
@@ -171,9 +172,9 @@ SYSROOT_CRATES = {
             "rustc-dep-of-std"
         ],
         "name": "rustc-demangle",
-        "registry_sha256": "b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d",
+        "registry_sha256": "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb",
         "root": "src/lib.rs",
-        "version": "0.1.27"
+        "version": "0.1.28"
     },
     "rustc-literal-escaper@0.0.8": {
         "build_script": None,
@@ -228,9 +229,9 @@ SYSROOT_CRATES = {
             "cfg_if": "cfg-if@1.0.4",
             "core": "core@0.0.0",
             "hashbrown": "hashbrown@0.17.1",
-            "libc": "libc@0.2.185",
+            "libc": "libc@0.2.189",
             "panic_abort": "panic_abort@0.0.0",
-            "rustc_demangle": "rustc-demangle@0.1.27",
+            "rustc_demangle": "rustc-demangle@0.1.28",
             "std_detect": "std_detect@0.1.5",
             "unwind": "unwind@0.0.0",
             "xbox360_sys": "xbox360-sys@0.1.0"
@@ -250,7 +251,7 @@ SYSROOT_CRATES = {
         "deps": {
             "alloc": "rustc-std-workspace-alloc@1.99.0",
             "core": "rustc-std-workspace-core@1.99.0",
-            "libc": "libc@0.2.185"
+            "libc": "libc@0.2.189"
         },
         "edition": "2024",
         "features": [],
@@ -264,7 +265,7 @@ SYSROOT_CRATES = {
         "crate": "unwind",
         "deps": {
             "core": "rustc-std-workspace-core@1.99.0",
-            "libc": "libc@0.2.185"
+            "libc": "libc@0.2.189"
         },
         "edition": "2024",
         "features": [],

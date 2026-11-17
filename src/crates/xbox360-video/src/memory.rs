@@ -1,12 +1,13 @@
 //! Physically contiguous memory that the GPU reads or writes.
 
+use core::alloc::Allocator;
+use core::alloc::Layout;
 use core::ptr::NonNull;
 
 use xbox360_sys::xboxkrnl::MemoryRegion;
-use xbox360_sys::xboxkrnl::MmAllocatePhysicalMemoryEx;
-use xbox360_sys::xboxkrnl::MmFreePhysicalMemory;
 use xbox360_sys::xboxkrnl::MmGetPhysicalAddress;
 use xbox360_sys::xboxkrnl::PageProtection;
+use xbox360_system::physical_memory::PhysicalAllocator;
 
 /// GPU (physical) address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,28 +24,44 @@ pub enum Caching {
     Uncached,
 }
 
+impl Caching {
+    /// Title pages with this caching that the GPU addresses: the low
+    /// 512 MiB.
+    pub const fn allocator(self) -> PhysicalAllocator {
+        let caching = match self {
+            Self::WriteCombined => PageProtection::WRITECOMBINE,
+            Self::Uncached => PageProtection::NOCACHE,
+        };
+
+        PhysicalAllocator::new(MemoryRegion::Title, PageProtection::READWRITE.union(caching))
+            .with_address_range(0, 0x1fff_ffff)
+    }
+}
+
 /// Owned physically contiguous allocation in the title region.
 pub struct PhysicalBuffer {
     virtual_address: NonNull<u32>,
     physical: GpuAddress,
-    bytes: u32,
+    layout: Layout,
+    allocator: PhysicalAllocator,
 }
 
 impl PhysicalBuffer {
-    /// Allocate `bytes` (a multiple of 4 KB) aligned to 4 KB, or `None`.
+    const PAGE_BYTES: usize = 0x1000;
+
+    /// Allocate `bytes` (a nonzero multiple of 4 KB) aligned to 4 KB, or
+    /// `None`.
     pub fn new(bytes: u32, caching: Caching) -> Option<Self> {
-        let protect = PageProtection::READWRITE
-            | match caching {
-                Caching::WriteCombined => PageProtection::WRITECOMBINE,
-                Caching::Uncached => PageProtection::NOCACHE,
-            };
-        // The GPU addresses the low 512 MB.
-        // SAFETY: the call has no preconditions; 0 reports failure.
-        let address = unsafe { MmAllocatePhysicalMemoryEx(MemoryRegion::Title, bytes, protect, 0, 0x1fff_ffff, 0x1000) };
-        let virtual_address = NonNull::new(address as usize as *mut u32)?;
+        if bytes == 0 {
+            return None;
+        }
+        let layout = Layout::from_size_align(bytes as usize, Self::PAGE_BYTES).ok()?;
+        let allocator = caching.allocator();
+        let virtual_address = allocator.allocate(layout).ok()?.cast::<u32>();
         // SAFETY: the address is mapped.
-        let physical = GpuAddress(unsafe { MmGetPhysicalAddress(address) });
-        Some(Self { virtual_address, physical, bytes })
+        let physical = GpuAddress(unsafe { MmGetPhysicalAddress(virtual_address.as_ptr() as u32) });
+
+        Some(Self { virtual_address, physical, layout, allocator })
     }
 
     pub fn physical(&self) -> GpuAddress {
@@ -57,13 +74,14 @@ impl PhysicalBuffer {
     }
 
     pub fn words(&mut self) -> &mut [u32] {
-        // SAFETY: the allocation is `bytes` long, 4 KB aligned and owned by `self`.
-        unsafe { core::slice::from_raw_parts_mut(self.virtual_address.as_ptr(), (self.bytes / 4) as usize) }
+        // SAFETY: the allocation is `layout.size()` long, 4 KB aligned and
+        // owned by `self`.
+        unsafe { core::slice::from_raw_parts_mut(self.virtual_address.as_ptr(), self.layout.size() / 4) }
     }
 
     /// Volatile read of the word at byte `offset`, for memory the GPU writes.
     pub fn read_word(&self, offset: u32) -> u32 {
-        debug_assert!(offset < self.bytes);
+        debug_assert!((offset as usize) < self.layout.size());
         // SAFETY: in bounds and aligned.
         unsafe { self.virtual_address.as_ptr().add((offset / 4) as usize).read_volatile() }
     }
@@ -71,7 +89,8 @@ impl PhysicalBuffer {
 
 impl Drop for PhysicalBuffer {
     fn drop(&mut self) {
-        // SAFETY: allocated in the title region by `new`; the owner stops the GPU from using it first.
-        unsafe { MmFreePhysicalMemory(MemoryRegion::Title, self.virtual_address.as_ptr() as u32) };
+        // SAFETY: `new` allocated the block from `allocator` with this
+        // layout; the owner stops the GPU from using it first.
+        unsafe { self.allocator.deallocate(self.virtual_address.cast(), self.layout) };
     }
 }

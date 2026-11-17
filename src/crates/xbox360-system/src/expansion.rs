@@ -2,6 +2,9 @@
 //! installs (`ExExpansionInstall`), and calls into installed expansions
 //! (`ExExpansionCall`).
 
+use core::alloc::AllocError;
+use core::alloc::Allocator;
+use core::alloc::Layout;
 use core::fmt;
 
 use xbox360_status::KernelError;
@@ -9,6 +12,8 @@ use xbox360_status::NtStatus;
 use xbox360_sys::xboxkrnl;
 use xbox360_sys::xboxkrnl::MemoryRegion;
 use xbox360_sys::xboxkrnl::PageProtection;
+
+use crate::physical_memory::PhysicalAllocator;
 
 pub use xbox360_sys::xboxkrnl::ExpansionId;
 
@@ -66,12 +71,22 @@ impl ExpansionError {
     }
 }
 
-/// Lowest physical address the hypervisor accepts for an expansion image.
-const LOWEST_IMAGE_ADDRESS: u32 = 0x4_0000;
-
 /// Bytes handed to the hypervisor for every image: one whole 64 KiB
 /// physical block, 64 KiB aligned.
 const BLOCK_SIZE: usize = ExpansionId::MAX_IMAGE_SIZE;
+
+const BLOCK_LAYOUT: Layout = match Layout::from_size_align(BLOCK_SIZE, BLOCK_SIZE) {
+    Ok(layout) => layout,
+    Err(_) => panic!("the block size is a power of two"),
+};
+
+/// 64 KiB pages at or above the lowest physical address the hypervisor
+/// accepts for an expansion image.
+const BLOCK_ALLOCATOR: PhysicalAllocator = PhysicalAllocator::new(
+    MemoryRegion::CurrentProcess,
+    PageProtection::READWRITE.union(PageProtection::LARGE_PAGES),
+)
+.with_address_range(0x4_0000, u32::MAX);
 
 /// Hand the signed expansion `image` to the hypervisor, which verifies and
 /// installs it.
@@ -101,35 +116,23 @@ pub fn install(image: &[u8]) -> Result<(), ExpansionError> {
         return Err(ExpansionError::InvalidImageSize { size });
     }
 
-    // One 64 KiB page: physically contiguous and 64 KiB aligned.
-    // SAFETY: the call takes no addresses.
-    let buffer = unsafe {
-        xboxkrnl::MmAllocatePhysicalMemoryEx(
-            MemoryRegion::CurrentProcess,
-            BLOCK_SIZE as u32,
-            PageProtection::READWRITE | PageProtection::LARGE_PAGES,
-            LOWEST_IMAGE_ADDRESS,
-            u32::MAX,
-            BLOCK_SIZE as u32,
-        )
-    };
-    if buffer == 0 {
-        return Err(ExpansionError::Kernel(KernelError::NoMemory));
-    }
-    let buffer_ptr = core::ptr::with_exposed_provenance_mut::<u8>(buffer as usize);
+    let block = BLOCK_ALLOCATOR
+        .allocate(BLOCK_LAYOUT)
+        .map_err(|AllocError| ExpansionError::Kernel(KernelError::NoMemory))?;
+    let block = block.cast::<u8>();
 
-    // SAFETY: the allocation is `BLOCK_SIZE` writable bytes that nothing
-    // else uses, and `size` is at most `BLOCK_SIZE`; `image` is a separate
+    // SAFETY: the block is `BLOCK_SIZE` writable bytes that nothing else
+    // uses, and `size` is at most `BLOCK_SIZE`; `image` is a separate
     // buffer of `size` bytes.
-    unsafe { core::ptr::copy_nonoverlapping(image.as_ptr(), buffer_ptr, size) };
+    unsafe { core::ptr::copy_nonoverlapping(image.as_ptr(), block.as_ptr(), size) };
 
-    // SAFETY: the buffer meets the hypervisor's placement rules above and
+    // SAFETY: the block meets the hypervisor's placement rules above and
     // stays allocated until the call returns.
-    let status = unsafe { xboxkrnl::ExExpansionInstall(buffer_ptr, BLOCK_SIZE as u32) };
+    let status = unsafe { xboxkrnl::ExExpansionInstall(block.as_ptr(), BLOCK_SIZE as u32) };
 
-    // SAFETY: the buffer came from MmAllocatePhysicalMemoryEx in the same
-    // region and is not used after this.
-    unsafe { xboxkrnl::MmFreePhysicalMemory(MemoryRegion::CurrentProcess, buffer) };
+    // SAFETY: the block came from BLOCK_ALLOCATOR for BLOCK_LAYOUT and is
+    // not used after this.
+    unsafe { BLOCK_ALLOCATOR.deallocate(block, BLOCK_LAYOUT) };
 
     match KernelError::from_status(status) {
         None => Ok(()),

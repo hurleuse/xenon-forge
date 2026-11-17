@@ -2,7 +2,7 @@
 name = "xbox360-video"
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.100"
 description = "Front buffer scanout through the GPU command processor of the Xbox 360"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/landaire/xenon-forge"
@@ -15,6 +15,9 @@ path = "src/lib.rs"
 
 [dependencies]
 xbox360-sys = { path = "../xbox360-sys", version = "0.2.0" }
+
+[target.'cfg(target_os = "xbox360")'.dependencies]
+xbox360-system = { path = "../xbox360-system", version = "0.2.0" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(xbox360_docs)', 'cfg(target_os, values("xbox360"))'] }

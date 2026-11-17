@@ -1,4 +1,4 @@
-load("//buck:xex.bzl", "xbox360_title")
+load("//buck:xex.bzl", "xbox360_devkit_test", "xbox360_title")
 
 xbox360_title(
     name = "stdcheck",
@@ -9,4 +9,11 @@ xbox360_title(
     std = True,
     rewrite = True,
     deps = ["//src/crates/xbox360:xbox360"],
+)
+
+xbox360_devkit_test(
+    name = "stdcheck-devkit-test",
+    failure_prefixes = ["FAIL "],
+    ready = "stdcheck: done",
+    title = ":stdcheck",
 )

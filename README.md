@@ -145,6 +145,21 @@ You can also debug from something like VS Code using:
 bin/buck2 build //games:launcher[vscode] --show-output
 ```
 
+#### Tests on the console
+
+An `xbox360_devkit_test` runs a title on your console as a `buck2 test`. It follows the title's debug output and passes on a line you name. It fails on a line that starts with one of the `failure_prefixes`, on an exception, or when the title ends first. Without `console_xbdm`, or when the console does not answer, the test is skipped, so `buck2 test //...` works on any machine.
+
+```python
+xbox360_devkit_test(
+    name = "library-check-devkit-test",
+    failure_prefixes = ["FAIL "],
+    ready = "DONE",
+    title = ":library-check",
+)
+```
+
+The console is a Buck2 [local resource](https://buck2.build/docs/rule_authors/local_resources/) (`xbox360//buck:devkit`) with one instance, so these tests take turns. Set `reboot = True` for a title that does not end by itself. The console then restarts into its default title after the test.
+
 ### PPC64 ILP32
 
 Use `-m ppc64-ilp32` to select the custom Rust and LLVM toolchain:

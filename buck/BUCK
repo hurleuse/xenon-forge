@@ -1,6 +1,12 @@
 load(":openxbdm_tools.bzl", "openxbdm_host_tools")
+load(":xex.bzl", "xbox360_devkit")
 
 openxbdm_host_tools()
+
+xbox360_devkit(
+    name = "devkit",
+    visibility = ["PUBLIC"],
+)
 
 export_file(
     name = "assemble_library_source.py",

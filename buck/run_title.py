@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
 """Deploy and launch an Xbox 360 title, or load a system module, through
-xeedee."""
+xeedee. `--test` runs a title as a devkit test and `--probe` writes the
+devkit resource pool (xex.bzl, `xbox360_devkit_test`)."""
 
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import errno
+import json
 import os
 from pathlib import Path
+import queue
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
+
+# Seconds that `xeedee ping` may take before the console counts as absent.
+PING_SECONDS = 10
+# Seconds that a console may take to answer again after `xeedee reboot`.
+RESTART_SECONDS = 120
+# Seconds that `xeedee pix-notify` may take to subscribe.
+SUBSCRIBE_SECONDS = 30
 
 
 def project_root(start: Path) -> Path:
@@ -281,15 +293,202 @@ def debug(
         terminate(server)
 
 
+def probe(arguments: argparse.Namespace) -> int:
+    """Writes the `xbox360_devkit` resource pool: the kit, with an empty
+    host when none is configured or it does not answer."""
+    available = ""
+    host = arguments.host
+    if not host:
+        print("run_title.py: no console_xbdm, devkit tests skip", file=sys.stderr)
+    else:
+        tool = resolve_tool(
+            arguments.xbdm_tool, "xeedee", arguments.fallback_xbdm_tool, "xbdm_tool"
+        )
+        if console_answers(tool, host):
+            available = host
+        else:
+            print(f"run_title.py: {host} does not answer, devkit tests skip", file=sys.stderr)
+    print(json.dumps({"resources": [{"host": available}]}), flush=True)
+    return 0
+
+
+def console_answers(tool: str, host: str) -> bool:
+    try:
+        status = subprocess.run(
+            xeedee_command(tool, host, "ping"),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=PING_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return status.returncode == 0
+
+
+def restart(tool: str, host: str) -> bool:
+    """Reboots the console into its default title. False when it is not
+    seen to go down and answer again."""
+    subprocess.run(xeedee_command(tool, host, "reboot"), check=True)
+    deadline = time.monotonic() + RESTART_SECONDS
+    # XBDM acknowledges the reboot before it happens, so an answer only
+    # counts after the console was seen not to answer.
+    went_down = False
+    while time.monotonic() < deadline:
+        answers = console_answers(tool, host)
+        if answers and went_down:
+            return True
+        went_down = went_down or not answers
+        time.sleep(1)
+    return False
+
+
+# A line of `xeedee pix-notify`: `<time>ms [line] <notification>`.
+NOTIFICATION = re.compile(r"\[line\] (.*)$")
+# Debug output arrives in pieces; the piece flagged `lf` ends a line.
+DEBUG_STRING = re.compile(r"^debugstr thread=(\S+) (lf )?string=(.*)$")
+MODULE_EVENT = re.compile(r'^(modload|modunload) name="([^"]+)"')
+
+
+@dataclass
+class Outcome:
+    status: str
+    message: str
+
+
+def read_lines(process: subprocess.Popen[str], lines: queue.Queue[str | None]) -> None:
+    assert process.stdout is not None
+    for line in process.stdout:
+        lines.put(line.rstrip("\n"))
+    lines.put(None)
+
+
+def next_line(lines: queue.Queue[str | None], deadline: float) -> str:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError
+    try:
+        line = lines.get(timeout=remaining)
+    except queue.Empty as error:
+        raise TimeoutError from error
+    if line is None:
+        raise RuntimeError("xeedee pix-notify ended")
+    return line
+
+
+def subscribed(lines: queue.Queue[str | None]) -> bool:
+    deadline = time.monotonic() + SUBSCRIBE_SECONDS
+    try:
+        while "subscribed" not in next_line(lines, deadline):
+            pass
+    except TimeoutError:
+        return False
+    return True
+
+
+def follow_title(
+    lines: queue.Queue[str | None],
+    image: str,
+    ready: str,
+    failure_prefixes: list[str],
+    deadline: float,
+) -> Outcome:
+    """Follows the debug output of `image` from its load until `ready`."""
+    loaded = False
+    pieces: dict[str, str] = {}
+    failures: list[str] = []
+    while True:
+        try:
+            line = next_line(lines, deadline)
+        except TimeoutError:
+            awaited = f"line {ready!r}" if loaded else f"load of {image}"
+            return Outcome("FAIL", f"no {awaited} before the time limit")
+        notification = NOTIFICATION.search(line)
+        if notification is None:
+            continue
+        event = notification.group(1)
+
+        module = MODULE_EVENT.match(event)
+        if module is not None and module.group(2).lower() == image.lower():
+            if module.group(1) == "modload":
+                loaded = True
+                continue
+            return Outcome("FAIL", f"the title ended before {ready!r}")
+        if not loaded:
+            continue
+        if event.startswith("exception"):
+            return Outcome("FAIL", event)
+
+        debug = DEBUG_STRING.match(event)
+        if debug is None:
+            continue
+        thread, complete, text = debug.groups()
+        text = pieces.pop(thread, "") + text
+        if not complete:
+            pieces[thread] = text
+            continue
+        print(text, flush=True)
+        if text == ready:
+            if failures:
+                return Outcome("FAIL", "; ".join(failures))
+            return Outcome("PASS", "")
+        if any(text.startswith(prefix) for prefix in failure_prefixes):
+            failures.append(text)
+
+
+def run_test(
+    tool: str,
+    host: str,
+    directory: str,
+    xex: Path,
+    title_arguments: list[str],
+    ready: str,
+    failure_prefixes: list[str],
+    timeout: float,
+    reboot: bool,
+) -> Outcome:
+    remote = deploy(tool, host, directory, xex)
+    listener = subprocess.Popen(
+        xeedee_command(tool, host, "pix-notify"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines: queue.Queue[str | None] = queue.Queue()
+    threading.Thread(target=read_lines, args=(listener, lines), daemon=True).start()
+    outcome = Outcome("FAIL", "the notification channel did not open")
+    try:
+        if subscribed(lines):
+            launch(tool, host, directory, remote, title_arguments)
+            outcome = follow_title(
+                lines, xex.name, ready, failure_prefixes, time.monotonic() + timeout
+            )
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        outcome = Outcome("FAIL", str(error))
+    finally:
+        terminate(listener)
+
+    # A title that does not end by itself, or that failed, would keep the
+    # console from the next test.
+    if (reboot or outcome.status != "PASS") and not restart(tool, host):
+        restarted = f"{host} did not answer within {RESTART_SECONDS} seconds of a reboot"
+        message = "; ".join(part for part in (outcome.message, restarted) if part)
+        outcome = Outcome("FAIL", message)
+    return outcome
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", help="XBDM console host from xbox360.console_xbdm")
     parser.add_argument("--xbdm-tool")
     parser.add_argument("--fallback-xbdm-tool")
     parser.add_argument("--directory")
-    debugger = parser.add_mutually_exclusive_group()
-    debugger.add_argument("--debug", action="store_true")
-    debugger.add_argument("--debug-server", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--debug", action="store_true")
+    mode.add_argument("--debug-server", action="store_true")
+    mode.add_argument("--probe", action="store_true", help="write the devkit resource pool")
+    mode.add_argument("--test", action="store_true", help="run the title as a devkit test")
     parser.add_argument("--kd-tool")
     parser.add_argument("--fallback-kd-tool")
     parser.add_argument("--kd-target")
@@ -297,13 +496,49 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--gdb-commands", type=Path)
     parser.add_argument("--listen", default="127.0.0.1:2159")
     parser.add_argument("--registers", choices=("32", "ilp32", "64"), default="32")
-    parser.add_argument("xex", type=Path)
+    parser.add_argument("--ready", help="the debug output line that passes a test")
+    parser.add_argument("--failure-prefix", action="append", default=[])
+    parser.add_argument("--title-argument", action="append", default=[])
+    parser.add_argument("--timeout", type=float, default=300.0)
+    parser.add_argument("--reboot", action="store_true")
+    parser.add_argument("xex", type=Path, nargs="?")
     parser.add_argument("title_arguments", nargs=argparse.REMAINDER)
     return parser.parse_args()
 
 
 def main() -> int:
     arguments = parse_arguments()
+    if arguments.probe:
+        return probe(arguments)
+    if arguments.xex is None:
+        raise SystemExit("run_title.py: no XEX given")
+    if arguments.test:
+        # The test runner appends the case name, so the title gets only
+        # `--title-argument` values. The kit comes from the local resource.
+        name = " ".join(arguments.title_arguments) or arguments.xex.stem
+        host = os.environ.get("XBOX360_DEVKIT", "")
+        if not host:
+            print(f"RESULT SKIP {name}: no development kit answered", flush=True)
+            return 0
+        if arguments.ready is None:
+            raise SystemExit("run_title.py: --test requires --ready")
+        outcome = run_test(
+            resolve_tool(
+                arguments.xbdm_tool, "xeedee", arguments.fallback_xbdm_tool, "xbdm_tool"
+            ),
+            host,
+            remote_directory(arguments.directory, arguments.xex),
+            arguments.xex,
+            arguments.title_argument,
+            arguments.ready,
+            arguments.failure_prefix,
+            arguments.timeout,
+            arguments.reboot,
+        )
+        message = f": {outcome.message}" if outcome.message else ""
+        print(f"RESULT {outcome.status} {name}{message}", flush=True)
+        return 0 if outcome.status == "PASS" else 1
+
     if not arguments.host:
         raise SystemExit(
             "run_title.py: no console configured; add console_xbdm = HOST to the "

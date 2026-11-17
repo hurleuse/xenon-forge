@@ -148,8 +148,9 @@ fn fs_checks(report: &mut Report) {
         expect_kind(fs::metadata(root.join(r"missing\deeper")), ErrorKind::NotFound)
     })());
 
+    // `buck2 run` and the devkit test deploy the title under its own name.
     report.check("fs drive path", (|| {
-        let metadata = fs::metadata(r"game:\default.xex").context("game:\\default.xex")?;
+        let metadata = fs::metadata(r"game:\stdcheck.xex").context("game:\\stdcheck.xex")?;
         ensure!(metadata.is_file() && metadata.len() > 0, "{metadata:?}");
         Ok(())
     })());

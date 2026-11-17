@@ -110,8 +110,7 @@ fn relative_offset(instruction: &crate::line::Instruction<'_>) -> Option<i64> {
 
     let offset = match target.strip_prefix('.')? {
         "" => 0,
-        rest => parse_integer(rest.strip_prefix('+').unwrap_or(rest))
-            .filter(|_| rest.starts_with(['+', '-']))?,
+        rest => parse_integer(rest.trim_prefix('+')).filter(|_| rest.starts_with(['+', '-']))?,
     };
 
     (offset != INSTRUCTION_BYTES).then_some(offset)

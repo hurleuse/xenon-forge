@@ -254,7 +254,7 @@ fn roles(mnemonic: &str, operand_count: usize) -> Option<Vec<Role>> {
     let update = |access, size| Role::MemoryUpdate { access, size };
     let indexed = |access, size| Role::IndexedBase { access, size };
     let indexed_update = |access, size| Role::IndexedBaseUpdate { access, size };
-    let normalized = mnemonic.strip_suffix('.').unwrap_or(mnemonic);
+    let normalized = mnemonic.trim_suffix('.');
     let roles = match normalized {
         "li" | "lis" => vec![Def, Other],
         "mr" | "not" | "neg" | "extsb" | "extsh" | "cntlzw" | "addze" | "addme" | "subfze"

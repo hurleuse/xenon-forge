@@ -142,7 +142,7 @@ fn describe(entity: &Entity, include: &Path) -> String {
         .file
         .map(|file| file.get_path())
         .unwrap_or_default();
-    let path = path.strip_prefix(include).unwrap_or(&path);
+    let path = path.trim_prefix(include);
     format!("{}:{}", path.display(), location.line)
 }
 

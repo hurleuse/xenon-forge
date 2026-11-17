@@ -208,7 +208,7 @@ fn fs_checks(report: &mut Report) {
     })());
 
     report.check("fs read large", (|| {
-        let data: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        let data = Vec::from_fn(300_000, |i| (i % 251) as u8);
         let large = root.join("large.bin");
         fs::write(&large, &data).context("write")?;
         let read = fs::read(&large).context("read")?;

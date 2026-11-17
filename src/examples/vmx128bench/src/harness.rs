@@ -130,7 +130,7 @@ pub unsafe fn measure(f: KernelFn, args: [u32; 6], fargs: [f64; 2], reps: u32, r
     // SAFETY: forwarded from the caller.
     unsafe {
         time_call(f, args, fargs, reps);
-        Stats::from((0..runs).map(|_| time_call(f, args, fargs, reps).ticks).collect())
+        Stats::from(Vec::from_fn(runs, |_| time_call(f, args, fargs, reps).ticks))
     }
 }
 

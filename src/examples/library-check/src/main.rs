@@ -29,6 +29,7 @@ use xbox360::atomic::AtomicU64;
 use xbox360::console;
 use xbox360::dbg_println;
 use xbox360::module;
+use xbox360::physical_memory::PhysicalAllocator;
 use xbox360::pool::PoolAllocator;
 use xbox360::pool::PoolTag;
 use xbox360::status::Hresult;
@@ -44,9 +45,13 @@ use xbox360::sync::Irql;
 use xbox360::sync::IrqlGuard;
 use xbox360::sync::SpinLock;
 use xbox360::sync::WaitOutcome;
+use xbox360::sys::xboxkrnl::MemoryRegion;
+use xbox360::sys::xboxkrnl::PageProtection;
 use xbox360::thread;
 use xbox360::time;
 use xbox360::title;
+use xbox360::virtual_memory::VIRTUAL_ALIGNMENT;
+use xbox360::virtual_memory::VirtualAllocator;
 use xbox360::xam;
 use xbox360::xam::UserIndex;
 
@@ -882,6 +887,157 @@ fn check_pool() -> Outcome {
     Outcome::Pass
 }
 
+fn check_virtual_memory() -> Outcome {
+    // More than the pool serves in one block, zero without being written.
+    let Ok(layout) = Layout::from_size_align(0x10_0000, 16) else {
+        fail!("layout 0x100000/16 rejected");
+    };
+    let Ok(block) = VirtualAllocator.allocate_zeroed(layout) else {
+        fail!("virtual allocation of 0x100000 bytes failed");
+    };
+    ensure!(
+        block.len() >= layout.size(),
+        "block of {} bytes for 0x100000",
+        block.len() as u32
+    );
+    ensure!(
+        block
+            .cast::<u8>()
+            .addr()
+            .get()
+            .is_multiple_of(VIRTUAL_ALIGNMENT),
+        "block at {block:p} is not page aligned"
+    );
+    // SAFETY: the block holds `layout.size()` bytes owned here.
+    let bytes =
+        unsafe { core::slice::from_raw_parts_mut(block.cast::<u8>().as_ptr(), layout.size()) };
+    ensure!(
+        bytes.iter().all(|&byte| byte == 0),
+        "committed pages are not zero"
+    );
+    bytes.fill(0xa5);
+    ensure!(
+        bytes.iter().all(|&byte| byte == 0xa5),
+        "block did not keep its contents"
+    );
+    // SAFETY: allocated above with the same layout.
+    unsafe { VirtualAllocator.deallocate(block.cast(), layout) };
+
+    let mut words = Vec::new_in(VirtualAllocator);
+    words.extend(0..0x1_0000u32);
+    ensure!(
+        words.iter().sum::<u32>() == 0x7fff_8000,
+        "vector in virtual memory changed"
+    );
+
+    let Ok(wide) = Layout::from_size_align(0x1000, 2 * VIRTUAL_ALIGNMENT) else {
+        fail!("layout 0x1000/0x2000 rejected");
+    };
+    ensure!(
+        VirtualAllocator.allocate(wide).is_err(),
+        "alignment above a page was served"
+    );
+
+    Outcome::Pass
+}
+
+fn check_physical_memory() -> Outcome {
+    const LOW_512_MIB: u32 = 0x1fff_ffff;
+
+    let gpu = PhysicalAllocator::new(MemoryRegion::Title, PageProtection::READWRITE)
+        .with_address_range(0, LOW_512_MIB);
+    let large = PhysicalAllocator::new(
+        MemoryRegion::Title,
+        PageProtection::READWRITE.union(PageProtection::LARGE_PAGES),
+    );
+    for (allocator, page, highest) in [(gpu, 0x1000usize, LOW_512_MIB), (large, 0x1_0000, u32::MAX)]
+    {
+        ensure!(
+            allocator.page_size() == page,
+            "page size {} for {page}",
+            allocator.page_size()
+        );
+        let Ok(layout) = Layout::from_size_align(3 * page + 1, 16) else {
+            fail!("layout rejected");
+        };
+        let Ok(block) = allocator.allocate(layout) else {
+            fail!("physical allocation of {} bytes failed", layout.size());
+        };
+        let start = block.cast::<u8>();
+        ensure!(
+            block.len() == 4 * page,
+            "block of {} bytes for {} in {page}-byte pages",
+            block.len(),
+            layout.size()
+        );
+        ensure!(
+            start.addr().get().is_multiple_of(page),
+            "block at {block:p} is not aligned to {page}"
+        );
+
+        // Physically contiguous: the last byte is as far from the first in
+        // physical memory as in virtual memory.
+        let first = start.addr().get() as u32;
+        let last = first + block.len() as u32 - 1;
+        // SAFETY: both addresses are mapped by the block.
+        let (physical_first, physical_last) = unsafe {
+            (
+                xbox360::sys::xboxkrnl::MmGetPhysicalAddress(first),
+                xbox360::sys::xboxkrnl::MmGetPhysicalAddress(last),
+            )
+        };
+        let contiguous = physical_last.wrapping_sub(physical_first) == last - first;
+
+        // SAFETY: the block holds `block.len()` bytes owned here.
+        let bytes = unsafe { core::slice::from_raw_parts_mut(start.as_ptr(), block.len()) };
+        bytes.fill(0x5a);
+        let intact = bytes.iter().all(|&byte| byte == 0x5a);
+        // SAFETY: allocated above with the same layout.
+        unsafe { allocator.deallocate(start, layout) };
+
+        ensure!(
+            contiguous,
+            "physical {physical_first:#x}..={physical_last:#x} for virtual {first:#x}..={last:#x}"
+        );
+        ensure!(
+            physical_last <= highest,
+            "physical {physical_last:#x} above {highest:#x}"
+        );
+        ensure!(intact, "block did not keep its contents");
+    }
+
+    let mut words = Vec::with_capacity_in(0x800, gpu);
+    words.extend(0..0x800u32);
+    ensure!(
+        words.iter().sum::<u32>() == 0x1f_fc00,
+        "vector in physical memory changed"
+    );
+
+    // Requests the allocator cannot serve as asked fail before the kernel.
+    let (Ok(page), Ok(wide)) = (
+        Layout::from_size_align(0x1000, 16),
+        Layout::from_size_align(0x1000, 0x2000),
+    ) else {
+        fail!("layout rejected");
+    };
+    let read_only = PhysicalAllocator::new(MemoryRegion::Title, PageProtection::READONLY);
+    let partial_page = gpu.with_address_range(0x800, LOW_512_MIB);
+    ensure!(
+        gpu.allocate(wide).is_err(),
+        "alignment above a page was served"
+    );
+    ensure!(
+        read_only.allocate(page).is_err(),
+        "read-only pages were served"
+    );
+    ensure!(
+        partial_page.allocate(page).is_err(),
+        "a range that starts inside a page was served"
+    );
+
+    Outcome::Pass
+}
+
 fn check_console() -> Outcome {
     let version = console::kernel_version();
     let flags = console::hardware_flags();
@@ -1048,6 +1204,8 @@ extern "C" fn main(_context: u32) -> u32 {
     check("debug", check_debug());
     check("time", check_time());
     check("pool", unless_xenia(xenia, NO_POOL, check_pool));
+    check("virtual_memory", check_virtual_memory());
+    check("physical_memory", check_physical_memory());
     check("console", check_console());
     check("console_base_version", check_base_version());
     check("input", check_input());

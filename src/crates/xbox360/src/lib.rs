@@ -45,11 +45,15 @@ pub use xbox360_system::module;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
 pub use xbox360_system::memory;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
+pub use xbox360_system::physical_memory;
+#[cfg(any(target_os = "xbox360", xbox360_docs))]
 pub use xbox360_system::pool;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
 pub use xbox360_system::smc;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
 pub use xbox360_system::title;
+#[cfg(any(target_os = "xbox360", xbox360_docs))]
+pub use xbox360_system::virtual_memory;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
 pub use xbox360_thread as thread;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]

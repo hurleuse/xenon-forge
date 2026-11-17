@@ -56,6 +56,26 @@ let tag = xbox360::pool::PoolTag::new(*b"Snd ");
 let mut samples = Vec::with_capacity_in(4096, xbox360::pool::PoolAllocator::new(tag));
 ```
 
+Take a buffer that is too large for the pool from virtual memory. Fresh pages are already zero, so `allocate_zeroed` writes nothing:
+
+```rust,ignore
+use core::alloc::{Allocator, Layout};
+
+let layout = Layout::from_size_align(0x40_0000, 1)?;
+let block = xbox360::virtual_memory::VirtualAllocator.allocate_zeroed(layout)?;
+```
+
+Take physically contiguous memory for a device, here write-combined pages in the low 512 MiB that the GPU reads:
+
+```rust,ignore
+use xbox360::physical_memory::PhysicalAllocator;
+use xbox360::sys::xboxkrnl::{MemoryRegion, PageProtection};
+
+let gpu = PhysicalAllocator::new(MemoryRegion::Title, PageProtection::READWRITE | PageProtection::WRITECOMBINE)
+    .with_address_range(0, 0x1fff_ffff);
+let mut vertices = Vec::with_capacity_in(1024, gpu);
+```
+
 Share state between threads with a kernel spin lock or critical section:
 
 ```rust,ignore
@@ -91,6 +111,8 @@ xbox360::title::terminate()
 | `time` | `Timebase`, `FileTime`, `TickCount`, `sleep` | `std::time` |
 | `debug` | `DebugOutput`, `dbg_print!`, `dbg_println!` | `print!` |
 | `pool` | `PoolAllocator` | `std::alloc::System` |
+| `virtual_memory` | `VirtualAllocator` | none |
+| `physical_memory` | `PhysicalAllocator` | none |
 | `module` | `module_handle`, `resolve_export`, `load_image` | none |
 | `console` | kernel versions, hardware flags, firmware requests | none |
 | `directory` | `Directory`, `DirectoryEntry` | `std::fs::read_dir` |

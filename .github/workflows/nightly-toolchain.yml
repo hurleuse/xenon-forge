@@ -121,16 +121,21 @@ jobs:
             dotslash: .tools/bin/dotslash
             exe: ""
             jobs: 2
+            llvm_cache: ~/.cache/buck2-rustc-bootstrap/xbox360-llvm
           - host: aarch64-apple-darwin
             runner: macos-15
             dotslash: .tools/bin/dotslash
             exe: ""
             jobs: 3
+            llvm_cache: ~/.cache/buck2-rustc-bootstrap/xbox360-llvm
           - host: x86_64-pc-windows-msvc
             runner: windows-2022
             dotslash: .tools/bin/dotslash.exe
             exe: .exe
             jobs: 4
+            # cl.exe cannot open object paths of 260 characters or more,
+            # which the default cache in the user profile reaches.
+            llvm_cache: D:/llvm
     defaults:
       run:
         shell: bash
@@ -176,7 +181,7 @@ jobs:
       # stopped partway does not keep a later run from saving a complete one.
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/buck2-rustc-bootstrap/xbox360-llvm
+          path: ${{ matrix.llvm_cache }}
           key: xbox360-llvm-${{ runner.os }}-${{ needs.check.outputs.bootstrap_commit }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             xbox360-llvm-${{ runner.os }}-${{ needs.check.outputs.bootstrap_commit }}-
@@ -206,10 +211,12 @@ jobs:
         env:
           DOTSLASH: ${{ matrix.dotslash }}
           JOBS: ${{ matrix.jobs }}
+          LLVM_CACHE: ${{ matrix.llvm_cache }}
         run: |
           build() {
             "$DOTSLASH" toolchains/buck2 build -j "$JOBS" \
               -c xbox360.toolchain_jobs="$JOBS" \
+              -c xbox360.llvm_cache="$LLVM_CACHE" \
               -m ppc64-ilp32 \
               "$1" --show-simple-output
           }
@@ -231,7 +238,7 @@ jobs:
       - uses: actions/cache/save@v4
         if: always()
         with:
-          path: ~/.cache/buck2-rustc-bootstrap/xbox360-llvm
+          path: ${{ matrix.llvm_cache }}
           key: xbox360-llvm-${{ runner.os }}-${{ needs.check.outputs.bootstrap_commit }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Record and verify the toolchain inputs

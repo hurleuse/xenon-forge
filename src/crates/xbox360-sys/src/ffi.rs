@@ -8491,22 +8491,13 @@ unsafe extern "C" {
         BufferSize: PDWORD,
         Overlapped: PXOVERLAPPED,
     ) -> DWORD;
-    /** Writes the time of the local FILETIME Time for UserIndex as NUL-terminated UTF-16,
- at most Length units. The 2.0.6717 dashboard does not read the result.*/
-    pub fn XamFormatTimeString(
-        UserIndex: DWORD,
-        Time: ULONGLONG,
-        Buffer: PWSTR,
-        Length: DWORD,
-    );
-    /** Writes the date of the local FILETIME Time for UserIndex as NUL-terminated UTF-16,
- at most Length units. The 2.0.6717 dashboard does not read the result.*/
-    pub fn XamFormatDateString(
-        UserIndex: DWORD,
-        Time: ULONGLONG,
-        Buffer: PWSTR,
-        Length: DWORD,
-    );
+    /** Writes the time of the local FILETIME Time as NUL-terminated UTF-16, at most Length
+ units. System software 2.0.16547.0 and 2.0.17559.0 take these three arguments.
+ 2.0.6717.0 takes a leading user index that it never reads, so a 6717 call passes Time
+ as Buffer to a current export.*/
+    pub fn XamFormatTimeString(Time: ULONGLONG, Buffer: PWSTR, Length: DWORD);
+    /// Writes the date of the local FILETIME Time as XamFormatTimeString writes the time.
+    pub fn XamFormatDateString(Time: ULONGLONG, Buffer: PWSTR, Length: DWORD);
     /** Opens the sign-in UI with Panes user panes. Returns a Win32 error code; the UI does
  not report when it closes.*/
     pub fn XamShowSigninUI(Panes: DWORD, Flags: DWORD) -> DWORD;
@@ -8897,14 +8888,23 @@ unsafe extern "C" {
     pub fn XamIptvGetServiceName(Name: *mut PCWSTR) -> HRESULT;
     /// Returns the default heap of the process.
     pub fn GetProcessHeap() -> HANDLE;
-    /** Copies the background download queue of UserIndex to Items, 0x250-byte records with the
- package path at +0x138. Count holds the capacity in records on entry and the number copied
- on return. The 2.0.6717 dashboard passes a capacity of 6 and reads only Count.*/
+    /** Copies up to *Count items of the background download queue of UserIndex, from item
+ First, to Items, 0x380-byte records with the package path at +0x164. Count holds the
+ capacity on entry and the number copied on return; Total, when not NULL, receives the
+ number of items in the queue. Workspace holds WorkspaceSize bytes, at least
+ 0x7E8 * capacity + 0x10. The queue is the user's queue of the Xbox LIVE list service.
+ Returns an HRESULT. This is the export of 2.0.16547.0 and 2.0.17559.0; in 2.0.6717.0
+ the ordinal is (UserIndex, Items, Count) with 0x250-byte records read from the profile.*/
     pub fn XamBackgroundDownloadGetItems(
         UserIndex: DWORD,
+        First: DWORD,
         Items: PVOID,
         Count: PDWORD,
-    ) -> DWORD;
+        Total: PDWORD,
+        Workspace: PVOID,
+        WorkspaceSize: DWORD,
+        Overlapped: PXOVERLAPPED,
+    ) -> HRESULT;
     /// Copies the play timer record to Data. The 2.0.6717 dashboard does not read the result.
     pub fn XamPlayTimerGetData(Data: PXPLAY_TIMER_DATA);
     /** Replaces the play timer record with Data. The 2.0.6717 dashboard passes 1 for Save and does

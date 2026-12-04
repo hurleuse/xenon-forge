@@ -440,15 +440,15 @@ xbox360_stub XamEnumerate, 0x01010250
 .ifndef XamFormatDateString
 	xbox360_function XamFormatDateString
 	xbox360_frame 0x50
+	stw 3, 0x10(1)
+	stw 4, 0x14(1)
 	stw 5, 0x18(1)
 	stw 6, 0x1c(1)
-	stw 7, 0x20(1)
-	stw 8, 0x24(1)
-	lwz 4, 0x1c(1)
-	lwz 11, 0x18(1)
-	rldimi 4, 11, 32, 0
-	lwz 5, 0x20(1)
-	lwz 6, 0x24(1)
+	lwz 3, 0x14(1)
+	lwz 11, 0x10(1)
+	rldimi 3, 11, 32, 0
+	lwz 4, 0x18(1)
+	lwz 5, 0x1c(1)
 	xbox360_call XamFormatDateString
 	xbox360_return 0x50
 	xbox360_end XamFormatDateString, 0x010101e8
@@ -458,15 +458,15 @@ xbox360_stub XamEnumerate, 0x01010250
 .ifndef XamFormatTimeString
 	xbox360_function XamFormatTimeString
 	xbox360_frame 0x50
+	stw 3, 0x10(1)
+	stw 4, 0x14(1)
 	stw 5, 0x18(1)
 	stw 6, 0x1c(1)
-	stw 7, 0x20(1)
-	stw 8, 0x24(1)
-	lwz 4, 0x1c(1)
-	lwz 11, 0x18(1)
-	rldimi 4, 11, 32, 0
-	lwz 5, 0x20(1)
-	lwz 6, 0x24(1)
+	lwz 3, 0x14(1)
+	lwz 11, 0x10(1)
+	rldimi 3, 11, 32, 0
+	lwz 4, 0x18(1)
+	lwz 5, 0x1c(1)
 	xbox360_call XamFormatTimeString
 	xbox360_return 0x50
 	xbox360_end XamFormatTimeString, 0x010101e7

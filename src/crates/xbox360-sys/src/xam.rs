@@ -1351,10 +1351,23 @@ import!(
 );
 
 import!(
-    /// Copies the background download queue of `user` to `items`, 0x250-byte records with the
-    /// package path at +0x138. `count` holds the capacity in records on entry and the number
-    /// copied on return. The 2.0.6717 dashboard passes a capacity of 6 and reads only `count`.
-    pub XamBackgroundDownloadGetItems(user_index: UserIndex, items: *mut u8, count: *mut u32) -> u32
+    /// Copies up to `*count` items of the background download queue of `user`, from item
+    /// `first`, to `items`, 0x380-byte records with the package path at +0x164. `count` holds
+    /// the capacity on entry and the number copied on return; `total`, when not null, receives
+    /// the number of items in the queue. `workspace` holds `workspace_size` bytes, at least
+    /// 0x7E8 * capacity + 0x10. The queue is the user's queue of the Xbox LIVE list service.
+    /// This is the export of 2.0.16547.0 and 2.0.17559.0; in 2.0.6717.0 the ordinal is
+    /// `(user, items, count)` with 0x250-byte records read from the profile.
+    pub XamBackgroundDownloadGetItems(
+        user_index: UserIndex,
+        first: u32,
+        items: *mut u8,
+        count: *mut u32,
+        total: *mut u32,
+        workspace: *mut u8,
+        workspace_size: u32,
+        overlapped: *mut Overlapped
+    ) -> Hresult
 );
 
 import!(
@@ -1420,17 +1433,17 @@ import!(
 );
 
 import!(
-    /// Writes the time of the local `FILETIME` `time` for `user` as NUL-terminated UTF-16, at most
-    /// `length` units. The 2.0.6717 dashboard does not read the result.
+    /// Writes the time of the local `FILETIME` `time` as NUL-terminated UTF-16, at most `length`
+    /// units. System software 2.0.16547.0 and 2.0.17559.0 take these three arguments.
+    /// 2.0.6717.0 takes a leading user index that it never reads.
     /// The export takes `time` in one register.
-    pub XamFormatTimeString(user: u32, time: u64, buffer: *mut u16, length: u32) -> ()
+    pub XamFormatTimeString(time: u64, buffer: *mut u16, length: u32) -> ()
 );
 
 import!(
-    /// Writes the date of the local `FILETIME` `time` for `user` as NUL-terminated UTF-16, at most
-    /// `length` units. The 2.0.6717 dashboard does not read the result.
-    /// The export takes `time` in one register.
-    pub XamFormatDateString(user: u32, time: u64, buffer: *mut u16, length: u32) -> ()
+    /// Writes the date of the local `FILETIME` `time` as [`XamFormatTimeString`] writes the
+    /// time.
+    pub XamFormatDateString(time: u64, buffer: *mut u16, length: u32) -> ()
 );
 
 import!(

@@ -132,13 +132,13 @@ pub fn cached_title_name(title: u32, buffer: &mut [u16]) -> Result<usize, Win32E
     Ok(buffer.iter().position(|&unit| unit == 0).unwrap_or(buffer.len()))
 }
 
-/// `XamFormatDateString(user, time, buffer)` of the local FILETIME `time`.
+/// `XamFormatDateString(time, buffer)` of the local FILETIME `time`.
 /// Returns the units before the terminator.
-pub fn format_date(user: u32, time: u64, buffer: &mut [u16]) -> usize {
+pub fn format_date(time: u64, buffer: &mut [u16]) -> usize {
     // Pointers are 32-bit, so a slice length fits in `u32`.
     let capacity = buffer.len() as u32;
     // SAFETY: XAM writes at most `capacity` units to `buffer`.
-    unsafe { xam::XamFormatDateString(user, time, buffer.as_mut_ptr(), capacity) };
+    unsafe { xam::XamFormatDateString(time, buffer.as_mut_ptr(), capacity) };
     buffer.iter().position(|&unit| unit == 0).unwrap_or(buffer.len())
 }
 

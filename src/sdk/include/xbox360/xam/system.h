@@ -327,11 +327,23 @@ XAM_IMPORT(0x51A) HRESULT XamIptvGetServiceName(PCWSTR *Name);
 XAM_IMPORT(0x7D2) HANDLE GetProcessHeap(VOID);
 
 /**
- * Copies the background download queue of UserIndex to Items, 0x250-byte records with the
- * package path at +0x138. Count holds the capacity in records on entry and the number copied
- * on return. The 2.0.6717 dashboard passes a capacity of 6 and reads only Count.
+ * Copies up to *Count items of the background download queue of UserIndex, from item
+ * First, to Items, 0x380-byte records with the package path at +0x164. Count holds the
+ * capacity on entry and the number copied on return; Total, when not NULL, receives the
+ * number of items in the queue. Workspace holds WorkspaceSize bytes, at least
+ * 0x7E8 * capacity + 0x10. The queue is the user's queue of the Xbox LIVE list service.
+ * Returns an HRESULT. This is the export of 2.0.16547.0 and 2.0.17559.0; in 2.0.6717.0
+ * the ordinal is (UserIndex, Items, Count) with 0x250-byte records read from the profile.
  */
-XAM_IMPORT(0x9C7) DWORD XamBackgroundDownloadGetItems(DWORD UserIndex, PVOID Items, PDWORD Count);
+XAM_IMPORT(0x9C7) HRESULT XamBackgroundDownloadGetItems(
+    DWORD UserIndex,
+    DWORD First,
+    PVOID Items,
+    PDWORD Count,
+    PDWORD Total,
+    PVOID Workspace,
+    DWORD WorkspaceSize,
+    PXOVERLAPPED Overlapped);
 
 /** Copies the play timer record to Data. The 2.0.6717 dashboard does not read the result. */
 XAM_IMPORT(0xA5A) VOID XamPlayTimerGetData(PXPLAY_TIMER_DATA Data);

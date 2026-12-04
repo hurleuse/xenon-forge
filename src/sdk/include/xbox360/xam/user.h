@@ -248,16 +248,15 @@ XAM_IMPORT(0x2FC) DWORD XamReadTileEx(
     PXOVERLAPPED Overlapped);
 
 /**
- * Writes the time of the local FILETIME Time for UserIndex as NUL-terminated UTF-16,
- * at most Length units. The 2.0.6717 dashboard does not read the result.
+ * Writes the time of the local FILETIME Time as NUL-terminated UTF-16, at most Length
+ * units. System software 2.0.16547.0 and 2.0.17559.0 take these three arguments.
+ * 2.0.6717.0 takes a leading user index that it never reads, so a 6717 call passes Time
+ * as Buffer to a current export.
  */
-XAM_IMPORT(0x1E7) VOID XamFormatTimeString(DWORD UserIndex, ULONGLONG Time, PWSTR Buffer, DWORD Length);
+XAM_IMPORT(0x1E7) VOID XamFormatTimeString(ULONGLONG Time, PWSTR Buffer, DWORD Length);
 
-/**
- * Writes the date of the local FILETIME Time for UserIndex as NUL-terminated UTF-16,
- * at most Length units. The 2.0.6717 dashboard does not read the result.
- */
-XAM_IMPORT(0x1E8) VOID XamFormatDateString(DWORD UserIndex, ULONGLONG Time, PWSTR Buffer, DWORD Length);
+/** Writes the date of the local FILETIME Time as XamFormatTimeString writes the time. */
+XAM_IMPORT(0x1E8) VOID XamFormatDateString(ULONGLONG Time, PWSTR Buffer, DWORD Length);
 
 XBOX360_EXTERN_C_END
 

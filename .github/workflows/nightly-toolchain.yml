@@ -122,7 +122,7 @@ jobs:
             exe: ""
             jobs: 2
           - host: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-15
             dotslash: .tools/bin/dotslash
             exe: ""
             jobs: 3

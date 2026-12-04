@@ -7152,6 +7152,16 @@ unsafe extern "C" {
     );
     /// Stores the context of the current thread.
     pub fn RtlCaptureContext(ContextRecord: PCONTEXT);
+    /** Compares String1 and String2, Length1 and Length2 characters, or up to the terminator for
+ 0xFFFFFFFF. With CaseInsensitive nonzero, characters that differ are compared upcased.
+ Returns the difference of the first differing characters, else of the lengths.*/
+    pub fn RtlCompareUnicodeStringN(
+        String1: PCWSTR,
+        Length1: ULONG,
+        String2: PCWSTR,
+        Length2: ULONG,
+        CaseInsensitive: ULONG,
+    ) -> LONG;
     /// Enters a critical section.
     pub fn RtlEnterCriticalSection(CriticalSection: PRTL_CRITICAL_SECTION);
     /// Stores the low and high stack limits of the current thread.

@@ -1101,6 +1101,20 @@ import!(
 );
 
 import!(
+    /// Compares `first` and `second`, `first_length` and `second_length` characters, or up to
+    /// the terminator for 0xFFFFFFFF. With `case_insensitive` nonzero, characters that differ
+    /// are compared upcased. Returns the difference of the first differing characters, else of
+    /// the lengths.
+    pub RtlCompareUnicodeStringN(
+        first: *const u16,
+        first_length: u32,
+        second: *const u16,
+        second_length: u32,
+        case_insensitive: u32
+    ) -> i32
+);
+
+import!(
     /// Enters a critical section.
     pub RtlEnterCriticalSection(section: *mut RtlCriticalSection) -> ()
 );

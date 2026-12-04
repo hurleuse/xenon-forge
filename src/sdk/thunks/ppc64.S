@@ -206,6 +206,7 @@ xbox360_thunk ResumeThread, 0x0101043d
 xbox360_thunk RtlAllocateHeap, 0x010103fc
 xbox360_thunk RtlAssert, 0x01000118
 xbox360_thunk RtlCaptureContext, 0x01000119
+xbox360_thunk RtlCompareUnicodeStringN, 0x0100011f
 xbox360_thunk RtlEnterCriticalSection, 0x01000125
 xbox360_thunk RtlFreeHeap, 0x010103ff
 xbox360_thunk RtlGetStackLimits, 0x0100012a

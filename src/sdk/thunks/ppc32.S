@@ -303,6 +303,7 @@ xbox360_stub ResumeThread, 0x0101043d
 xbox360_stub RtlAllocateHeap, 0x010103fc
 xbox360_stub RtlAssert, 0x01000118
 xbox360_stub RtlCaptureContext, 0x01000119
+xbox360_stub RtlCompareUnicodeStringN, 0x0100011f
 xbox360_stub RtlEnterCriticalSection, 0x01000125
 xbox360_stub RtlFreeHeap, 0x010103ff
 xbox360_stub RtlGetStackLimits, 0x0100012a

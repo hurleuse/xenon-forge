@@ -237,6 +237,18 @@ XBOXKRNL_IMPORT(0x118) VOID RtlAssert(
 /** Stores the context of the current thread. */
 XBOXKRNL_IMPORT(0x119) VOID RtlCaptureContext(PCONTEXT ContextRecord);
 
+/**
+ * Compares String1 and String2, Length1 and Length2 characters, or up to the terminator for
+ * 0xFFFFFFFF. With CaseInsensitive nonzero, characters that differ are compared upcased.
+ * Returns the difference of the first differing characters, else of the lengths.
+ */
+XBOXKRNL_IMPORT(0x11F) LONG RtlCompareUnicodeStringN(
+    PCWSTR String1,
+    ULONG Length1,
+    PCWSTR String2,
+    ULONG Length2,
+    ULONG CaseInsensitive);
+
 /** Enters a critical section. */
 XBOXKRNL_IMPORT(0x125) VOID RtlEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSection);
 

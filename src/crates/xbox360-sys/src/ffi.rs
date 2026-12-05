@@ -232,6 +232,16 @@ pub const IMAGE_FILE_DLL: u32 = 8192;
 pub const IMAGE_NUMBEROF_DIRECTORY_ENTRIES: u32 = 16;
 pub const IMAGE_SIZEOF_SHORT_NAME: u32 = 8;
 pub const IMAGE_DEBUG_TYPE_CODEVIEW: u32 = 2;
+pub const EXCEPTION_NONCONTINUABLE: u32 = 1;
+pub const EXCEPTION_UNWINDING: u32 = 2;
+pub const EXCEPTION_EXIT_UNWIND: u32 = 4;
+pub const EXCEPTION_TARGET_UNWIND: u32 = 32;
+pub const EXCEPTION_COLLIDED_UNWIND: u32 = 64;
+pub const EXCEPTION_UNWIND: u32 = 102;
+pub const EXCEPTION_MAXIMUM_PARAMETERS: u32 = 15;
+pub const EXCEPTION_EXECUTE_HANDLER: u32 = 1;
+pub const EXCEPTION_CONTINUE_SEARCH: u32 = 0;
+pub const EXCEPTION_CONTINUE_EXECUTION: i32 = -1;
 pub const EX_CREATE_FLAG_SUSPENDED: u32 = 1;
 pub const EX_CREATE_FLAG_SYSTEM: u32 = 2;
 pub const EX_CREATE_FLAG_TLS_DATA: u32 = 8;
@@ -2020,6 +2030,322 @@ pub const IMAGE_DIRECTORY_ENTRY_EXCEPTION: _IMAGE_DIRECTORY_ENTRY = 3;
 pub const IMAGE_DIRECTORY_ENTRY_DEBUG: _IMAGE_DIRECTORY_ENTRY = 6;
 pub type _IMAGE_DIRECTORY_ENTRY = core::ffi::c_uint;
 pub use self::_IMAGE_DIRECTORY_ENTRY as IMAGE_DIRECTORY_ENTRY;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _EXCEPTION_RECORD {
+    pub ExceptionCode: NTSTATUS,
+    pub ExceptionFlags: ULONG,
+    pub ExceptionRecord: *mut _EXCEPTION_RECORD,
+    pub ExceptionAddress: PVOID,
+    pub NumberParameters: ULONG,
+    pub ExceptionInformation: [ULONG_PTR; 15usize],
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of _EXCEPTION_RECORD"][::core::mem::size_of::<_EXCEPTION_RECORD>() - 80usize];
+    [
+        "Alignment of _EXCEPTION_RECORD",
+    ][::core::mem::align_of::<_EXCEPTION_RECORD>() - 4usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::ExceptionCode",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, ExceptionCode) - 0usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::ExceptionFlags",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, ExceptionFlags) - 4usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::ExceptionRecord",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, ExceptionRecord) - 8usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::ExceptionAddress",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, ExceptionAddress) - 12usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::NumberParameters",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, NumberParameters) - 16usize];
+    [
+        "Offset of field: _EXCEPTION_RECORD::ExceptionInformation",
+    ][::core::mem::offset_of!(_EXCEPTION_RECORD, ExceptionInformation) - 20usize];
+};
+pub type EXCEPTION_RECORD = _EXCEPTION_RECORD;
+pub type PEXCEPTION_RECORD = *mut _EXCEPTION_RECORD;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _EXCEPTION_POINTERS {
+    pub ExceptionRecord: PEXCEPTION_RECORD,
+    pub ContextRecord: PCONTEXT,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of _EXCEPTION_POINTERS",
+    ][::core::mem::size_of::<_EXCEPTION_POINTERS>() - 8usize];
+    [
+        "Alignment of _EXCEPTION_POINTERS",
+    ][::core::mem::align_of::<_EXCEPTION_POINTERS>() - 4usize];
+    [
+        "Offset of field: _EXCEPTION_POINTERS::ExceptionRecord",
+    ][::core::mem::offset_of!(_EXCEPTION_POINTERS, ExceptionRecord) - 0usize];
+    [
+        "Offset of field: _EXCEPTION_POINTERS::ContextRecord",
+    ][::core::mem::offset_of!(_EXCEPTION_POINTERS, ContextRecord) - 4usize];
+};
+pub type EXCEPTION_POINTERS = _EXCEPTION_POINTERS;
+pub type PEXCEPTION_POINTERS = *mut _EXCEPTION_POINTERS;
+pub const ExceptionContinueExecution: _EXCEPTION_DISPOSITION = 0;
+pub const ExceptionContinueSearch: _EXCEPTION_DISPOSITION = 1;
+pub const ExceptionNestedException: _EXCEPTION_DISPOSITION = 2;
+pub const ExceptionCollidedUnwind: _EXCEPTION_DISPOSITION = 3;
+pub type _EXCEPTION_DISPOSITION = core::ffi::c_uint;
+pub use self::_EXCEPTION_DISPOSITION as EXCEPTION_DISPOSITION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RUNTIME_FUNCTION {
+    pub BeginAddress: ULONG,
+    pub _bitfield_align_1: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of _RUNTIME_FUNCTION"][::core::mem::size_of::<_RUNTIME_FUNCTION>() - 8usize];
+    [
+        "Alignment of _RUNTIME_FUNCTION",
+    ][::core::mem::align_of::<_RUNTIME_FUNCTION>() - 4usize];
+    [
+        "Offset of field: _RUNTIME_FUNCTION::BeginAddress",
+    ][::core::mem::offset_of!(_RUNTIME_FUNCTION, BeginAddress) - 0usize];
+};
+impl _RUNTIME_FUNCTION {
+    #[inline]
+    pub fn FunctionType(&self) -> ULONG {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get(0usize, 2u8) as u32) }
+    }
+    #[inline]
+    pub fn set_FunctionType(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set(0usize, 2u8, val as u64)
+        }
+    }
+    #[inline]
+    pub unsafe fn FunctionType_raw(this: *const Self) -> ULONG {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<
+                    [u8; 4usize],
+                >>::raw_get(::core::ptr::addr_of!((*this)._bitfield_1), 0usize, 2u8)
+                    as u32,
+            )
+        }
+    }
+    #[inline]
+    pub unsafe fn set_FunctionType_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<
+                [u8; 4usize],
+            >>::raw_set(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                0usize,
+                2u8,
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    pub fn FunctionLength(&self) -> ULONG {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get(2usize, 22u8) as u32) }
+    }
+    #[inline]
+    pub fn set_FunctionLength(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set(2usize, 22u8, val as u64)
+        }
+    }
+    #[inline]
+    pub unsafe fn FunctionLength_raw(this: *const Self) -> ULONG {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<
+                    [u8; 4usize],
+                >>::raw_get(::core::ptr::addr_of!((*this)._bitfield_1), 2usize, 22u8)
+                    as u32,
+            )
+        }
+    }
+    #[inline]
+    pub unsafe fn set_FunctionLength_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<
+                [u8; 4usize],
+            >>::raw_set(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                2usize,
+                22u8,
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    pub fn PrologLength(&self) -> ULONG {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get(24usize, 8u8) as u32) }
+    }
+    #[inline]
+    pub fn set_PrologLength(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set(24usize, 8u8, val as u64)
+        }
+    }
+    #[inline]
+    pub unsafe fn PrologLength_raw(this: *const Self) -> ULONG {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<
+                    [u8; 4usize],
+                >>::raw_get(::core::ptr::addr_of!((*this)._bitfield_1), 24usize, 8u8)
+                    as u32,
+            )
+        }
+    }
+    #[inline]
+    pub unsafe fn set_PrologLength_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<
+                [u8; 4usize],
+            >>::raw_set(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                24usize,
+                8u8,
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    pub fn new_bitfield_1(
+        FunctionType: ULONG,
+        FunctionLength: ULONG,
+        PrologLength: ULONG,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit
+            .set(
+                0usize,
+                2u8,
+                {
+                    let FunctionType: u32 = unsafe {
+                        ::core::mem::transmute(FunctionType)
+                    };
+                    FunctionType as u64
+                },
+            );
+        __bindgen_bitfield_unit
+            .set(
+                2usize,
+                22u8,
+                {
+                    let FunctionLength: u32 = unsafe {
+                        ::core::mem::transmute(FunctionLength)
+                    };
+                    FunctionLength as u64
+                },
+            );
+        __bindgen_bitfield_unit
+            .set(
+                24usize,
+                8u8,
+                {
+                    let PrologLength: u32 = unsafe {
+                        ::core::mem::transmute(PrologLength)
+                    };
+                    PrologLength as u64
+                },
+            );
+        __bindgen_bitfield_unit
+    }
+}
+pub type RUNTIME_FUNCTION = _RUNTIME_FUNCTION;
+pub type PRUNTIME_FUNCTION = *mut _RUNTIME_FUNCTION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _DISPATCHER_CONTEXT {
+    pub ControlPc: ULONG_PTR,
+    pub FunctionEntry: PRUNTIME_FUNCTION,
+    pub EstablisherFrame: ULONG_PTR,
+    pub ContextRecord: PCONTEXT,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of _DISPATCHER_CONTEXT",
+    ][::core::mem::size_of::<_DISPATCHER_CONTEXT>() - 16usize];
+    [
+        "Alignment of _DISPATCHER_CONTEXT",
+    ][::core::mem::align_of::<_DISPATCHER_CONTEXT>() - 4usize];
+    [
+        "Offset of field: _DISPATCHER_CONTEXT::ControlPc",
+    ][::core::mem::offset_of!(_DISPATCHER_CONTEXT, ControlPc) - 0usize];
+    [
+        "Offset of field: _DISPATCHER_CONTEXT::FunctionEntry",
+    ][::core::mem::offset_of!(_DISPATCHER_CONTEXT, FunctionEntry) - 4usize];
+    [
+        "Offset of field: _DISPATCHER_CONTEXT::EstablisherFrame",
+    ][::core::mem::offset_of!(_DISPATCHER_CONTEXT, EstablisherFrame) - 8usize];
+    [
+        "Offset of field: _DISPATCHER_CONTEXT::ContextRecord",
+    ][::core::mem::offset_of!(_DISPATCHER_CONTEXT, ContextRecord) - 12usize];
+};
+pub type DISPATCHER_CONTEXT = _DISPATCHER_CONTEXT;
+pub type PDISPATCHER_CONTEXT = *mut _DISPATCHER_CONTEXT;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _SCOPE_TABLE {
+    pub Count: ULONG,
+    pub ScopeRecord: [_SCOPE_TABLE__bindgen_ty_1; 1usize],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _SCOPE_TABLE__bindgen_ty_1 {
+    pub BeginAddress: ULONG,
+    pub EndAddress: ULONG,
+    pub HandlerAddress: ULONG,
+    pub JumpTarget: ULONG,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of _SCOPE_TABLE__bindgen_ty_1",
+    ][::core::mem::size_of::<_SCOPE_TABLE__bindgen_ty_1>() - 16usize];
+    [
+        "Alignment of _SCOPE_TABLE__bindgen_ty_1",
+    ][::core::mem::align_of::<_SCOPE_TABLE__bindgen_ty_1>() - 4usize];
+    [
+        "Offset of field: _SCOPE_TABLE__bindgen_ty_1::BeginAddress",
+    ][::core::mem::offset_of!(_SCOPE_TABLE__bindgen_ty_1, BeginAddress) - 0usize];
+    [
+        "Offset of field: _SCOPE_TABLE__bindgen_ty_1::EndAddress",
+    ][::core::mem::offset_of!(_SCOPE_TABLE__bindgen_ty_1, EndAddress) - 4usize];
+    [
+        "Offset of field: _SCOPE_TABLE__bindgen_ty_1::HandlerAddress",
+    ][::core::mem::offset_of!(_SCOPE_TABLE__bindgen_ty_1, HandlerAddress) - 8usize];
+    [
+        "Offset of field: _SCOPE_TABLE__bindgen_ty_1::JumpTarget",
+    ][::core::mem::offset_of!(_SCOPE_TABLE__bindgen_ty_1, JumpTarget) - 12usize];
+};
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of _SCOPE_TABLE"][::core::mem::size_of::<_SCOPE_TABLE>() - 20usize];
+    ["Alignment of _SCOPE_TABLE"][::core::mem::align_of::<_SCOPE_TABLE>() - 4usize];
+    [
+        "Offset of field: _SCOPE_TABLE::Count",
+    ][::core::mem::offset_of!(_SCOPE_TABLE, Count) - 0usize];
+    [
+        "Offset of field: _SCOPE_TABLE::ScopeRecord",
+    ][::core::mem::offset_of!(_SCOPE_TABLE, ScopeRecord) - 4usize];
+};
+pub type SCOPE_TABLE = _SCOPE_TABLE;
+pub type PSCOPE_TABLE = *mut _SCOPE_TABLE;
 pub const CurrentProcessPool: _POOL_TYPE = 0;
 pub const TitlePool: _POOL_TYPE = 1;
 pub const SystemPool: _POOL_TYPE = 2;
@@ -2092,11 +2418,6 @@ const _: () = {
 };
 pub type EX_TITLE_TERMINATE_REGISTRATION = _EX_TITLE_TERMINATE_REGISTRATION;
 pub type PEX_TITLE_TERMINATE_REGISTRATION = *mut _EX_TITLE_TERMINATE_REGISTRATION;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _EXCEPTION_RECORD {
-    _unused: [u8; 0],
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _MEMORY_BASIC_INFORMATION {
@@ -7181,6 +7502,15 @@ unsafe extern "C" {
     pub fn RtlNtStatusToDosError(Status: NTSTATUS) -> ULONG;
     /// Tries to enter a critical section. True when entered.
     pub fn RtlTryEnterCriticalSection(CriticalSection: PRTL_CRITICAL_SECTION) -> BOOLEAN;
+    /** Unwinds the frames above TargetFrame, running their termination handlers,
+ and continues at TargetIp with ReturnValue in r3. ContextRecord is scratch.*/
+    pub fn RtlUnwind2(
+        TargetFrame: PVOID,
+        TargetIp: PVOID,
+        ExceptionRecord: PEXCEPTION_RECORD,
+        ReturnValue: PVOID,
+        ContextRecord: PCONTEXT,
+    );
     /** Formats into Buffer from a va_list. ArgList is a console va_list: 8-byte
  slots, 32-bit values in the low word.*/
     pub fn _vsnprintf(Buffer: PCHAR, Count: SIZE_T, Format: PCSZ, ArgList: PVOID) -> INT;

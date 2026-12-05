@@ -89,6 +89,8 @@ xbox360_modifiers()
 
 C and C++ titles are `xbox360_c_title` targets with `//src/sdk:crt` in `deps` and `int main(int argc, char **argv)`; DLLs use `//src/sdk:crt-dll` and `DllMain`. `compiler_flags` add to the flags of the mode. Titles get the link script that xex-link derives from their `xex.toml` unless they set `link_script`. See [`src/examples/chello`](/src/examples/chello).
 
+C titles of the ILP32 code generation (`?ppc64-ilp32`) can use `__try` and `__except` with `-fborland-extensions`: clang emits a function table entry per function, xex-link writes them sorted as the image's exception directory and `//src/sdk:crt` provides the language handler. A guarded block catches exceptions of the functions it calls, not of its own instructions. See [`src/examples/cseh`](/src/examples/cseh).
+
 A module exports a function by ordinal with `XBOX360_EXPORT(ordinal, function)` at file scope and an `[exports]` table in its `xex.toml`. The export saves r14-r31 in full 64 bits, as console callers expect, and calls `function`, which takes at most eight 32-bit integer or pointer arguments. See [`src/examples/cdll`](/src/examples/cdll), a DLL whose exports another module finds with `XexGetProcedureAddress`.
 
 ### Advanced Usage

@@ -215,6 +215,99 @@ typedef enum _IMAGE_DIRECTORY_ENTRY {
     IMAGE_DIRECTORY_ENTRY_DEBUG = 6,
 } IMAGE_DIRECTORY_ENTRY;
 
+/* ExceptionFlags of EXCEPTION_RECORD. */
+#define EXCEPTION_NONCONTINUABLE  0x01
+#define EXCEPTION_UNWINDING       0x02
+#define EXCEPTION_EXIT_UNWIND     0x04
+#define EXCEPTION_TARGET_UNWIND   0x20
+#define EXCEPTION_COLLIDED_UNWIND 0x40
+#define EXCEPTION_UNWIND \
+    (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND | EXCEPTION_TARGET_UNWIND | EXCEPTION_COLLIDED_UNWIND)
+
+#define EXCEPTION_MAXIMUM_PARAMETERS 15
+
+/* An exception: its status code, flags and the address that raised it. */
+typedef struct _EXCEPTION_RECORD {
+    NTSTATUS ExceptionCode;
+    ULONG ExceptionFlags;
+    struct _EXCEPTION_RECORD *ExceptionRecord;
+    PVOID ExceptionAddress;
+    ULONG NumberParameters;
+    ULONG_PTR ExceptionInformation[EXCEPTION_MAXIMUM_PARAMETERS];
+} EXCEPTION_RECORD, *PEXCEPTION_RECORD;
+
+C_ASSERT(sizeof(EXCEPTION_RECORD) == 80);
+
+typedef struct _EXCEPTION_POINTERS {
+    PEXCEPTION_RECORD ExceptionRecord;
+    PCONTEXT ContextRecord;
+} EXCEPTION_POINTERS, *PEXCEPTION_POINTERS;
+
+/* Results of an exception filter. */
+#define EXCEPTION_EXECUTE_HANDLER    1
+#define EXCEPTION_CONTINUE_SEARCH    0
+#define EXCEPTION_CONTINUE_EXECUTION (-1)
+
+/* Values that a language handler returns to the exception dispatcher. */
+typedef enum _EXCEPTION_DISPOSITION {
+    ExceptionContinueExecution = 0,
+    ExceptionContinueSearch = 1,
+    ExceptionNestedException = 2,
+    ExceptionCollidedUnwind = 3,
+} EXCEPTION_DISPOSITION;
+
+/*
+ * Function table entry of the exception directory. Lengths count
+ * instructions. A function of type 3 has a language handler: the word 8
+ * bytes before the function is the handler and the word 4 bytes before it
+ * the handler's data.
+ */
+typedef struct _RUNTIME_FUNCTION {
+    ULONG BeginAddress;
+    ULONG FunctionType : 2;
+    ULONG FunctionLength : 22;
+    ULONG PrologLength : 8;
+} RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
+
+C_ASSERT(sizeof(RUNTIME_FUNCTION) == 8);
+
+/* What the exception dispatcher passes to a language handler about a frame. */
+typedef struct _DISPATCHER_CONTEXT {
+    ULONG_PTR ControlPc;
+    PRUNTIME_FUNCTION FunctionEntry;
+    ULONG_PTR EstablisherFrame;
+    PCONTEXT ContextRecord;
+} DISPATCHER_CONTEXT, *PDISPATCHER_CONTEXT;
+
+C_ASSERT(sizeof(DISPATCHER_CONTEXT) == 16);
+
+/*
+ * Scope table of a function with structured exception handling, the handler
+ * data of __C_specific_handler, innermost scope first. JumpTarget is 0 for a
+ * termination handler.
+ */
+typedef struct _SCOPE_TABLE {
+    ULONG Count;
+    struct {
+        ULONG BeginAddress;
+        ULONG EndAddress;
+        ULONG HandlerAddress;
+        ULONG JumpTarget;
+    } ScopeRecord[1];
+} SCOPE_TABLE, *PSCOPE_TABLE;
+
+/*
+ * __try and __except: clang provides them with -fms-extensions or
+ * -fborland-extensions for the ILP32 target, and the title runtime
+ * (src/sdk/crt/seh.c) their language handler. A guarded block catches the
+ * exceptions of the functions that it calls, not those of its own
+ * instructions.
+ */
+#if defined(__clang__) && __has_builtin(__exception_code)
+#define GetExceptionCode()        ((NTSTATUS)__exception_code())
+#define GetExceptionInformation() ((PEXCEPTION_POINTERS)__exception_info())
+#endif
+
 /** Raises a breakpoint exception to the attached debugger. */
 XBOXKRNL_IMPORT(0x001) VOID DbgBreakPoint(VOID);
 
@@ -274,6 +367,17 @@ XBOXKRNL_IMPORT(0x135) ULONG RtlNtStatusToDosError(NTSTATUS Status);
 
 /** Tries to enter a critical section. True when entered. */
 XBOXKRNL_IMPORT(0x141) BOOLEAN RtlTryEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSection);
+
+/**
+ * Unwinds the frames above TargetFrame, running their termination handlers,
+ * and continues at TargetIp with ReturnValue in r3. ContextRecord is scratch.
+ */
+XBOXKRNL_IMPORT(0x148) VOID RtlUnwind2(
+    PVOID TargetFrame,
+    PVOID TargetIp,
+    PEXCEPTION_RECORD ExceptionRecord,
+    PVOID ReturnValue,
+    PCONTEXT ContextRecord);
 
 /**
  * Formats into Buffer from a va_list. ArgList is a console va_list: 8-byte

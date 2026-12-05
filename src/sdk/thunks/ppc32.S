@@ -315,6 +315,7 @@ xbox360_stub RtlInitializeCriticalSectionAndSpinCount, 0x0100012f
 xbox360_stub RtlLeaveCriticalSection, 0x01000130
 xbox360_stub RtlNtStatusToDosError, 0x01000135
 xbox360_stub RtlTryEnterCriticalSection, 0x01000141, u8
+xbox360_stub RtlUnwind2, 0x01000148
 xbox360_stub VdEnableRingBufferRPtrWriteBack, 0x010001b6
 xbox360_stub VdEnumerateVideoModes, 0x01000270
 xbox360_stub VdGetCurrentDisplayInformation, 0x010001ba

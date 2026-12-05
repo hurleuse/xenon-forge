@@ -22,6 +22,8 @@ xbox360_c_library(
     name = "crt",
     srcs = [
         "crt/main.c",
+        "crt/seh.S",
+        "crt/seh.c",
         "crt/title.S",
     ],
     private_headers = ["crt/entry.inc"],
@@ -33,7 +35,11 @@ xbox360_c_library(
 # `BOOL DllMain(HANDLE Module, DWORD Reason, PVOID Reserved)`.
 xbox360_c_library(
     name = "crt-dll",
-    srcs = ["crt/dll.S"],
+    srcs = [
+        "crt/dll.S",
+        "crt/seh.S",
+        "crt/seh.c",
+    ],
     private_headers = ["crt/entry.inc"],
     deps = [":xbox360"],
     visibility = ["PUBLIC"],

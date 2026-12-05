@@ -14,6 +14,7 @@ mod imports;
 mod layout;
 mod link;
 mod manifest;
+mod pdata;
 mod pe;
 mod resources;
 mod script;

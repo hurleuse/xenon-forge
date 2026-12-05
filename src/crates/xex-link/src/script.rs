@@ -29,6 +29,8 @@ SECTIONS {{
 
     . = ALIGN({page:#x});
     .rodata : {{ *(.rodata .rodata.*) }}
+    . = ALIGN(4);
+    .pdata : {{ *(.pdata .pdata.*) }}
 
     . = ALIGN({page:#x});
     .init_array : {{ KEEP(*(.init_array .init_array.*)) }}
@@ -67,6 +69,12 @@ mod tests {
         assert!(script.contains(". = 0x91d01000;"), "{script}");
         assert!(script.contains("ALIGN(0x1000)"), "{script}");
         assert!(!script.contains("ALIGN(0x10000)"), "{script}");
+    }
+
+    #[test]
+    fn gathers_the_function_table() {
+        let script = link_script(&Manifest::default());
+        assert!(script.contains(".pdata : { *(.pdata .pdata.*) }"), "{script}");
     }
 
     #[test]

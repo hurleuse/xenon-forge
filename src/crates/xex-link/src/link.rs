@@ -18,6 +18,7 @@ use crate::imports::collect_variables;
 use crate::imports::prepare_direct_imports;
 use crate::layout::image_end;
 use crate::layout::page_size;
+use crate::pdata::exception_directory;
 use crate::pe;
 use crate::resources::place_resources;
 
@@ -47,6 +48,7 @@ pub fn link(config: Config) -> Result<()> {
     }
 
     let mut sections = collect_sections(&elf, base)?;
+    let exception_directory = exception_directory(&mut sections)?;
 
     let thunks = collect_thunks(&elf)?;
     let variables = collect_variables(&elf)?;
@@ -110,6 +112,7 @@ pub fn link(config: Config) -> Result<()> {
         section_alignment: page,
         file_alignment: page,
         sections,
+        exception_directory,
     };
     let pe_bytes = image.build()?;
 

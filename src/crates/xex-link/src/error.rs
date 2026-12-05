@@ -67,6 +67,10 @@ pub enum XexLinkError {
     ExportsWithoutTable { count: usize },
     #[error("thunk references unknown import library index {0}")]
     UnknownLibrary(u8),
+    #[error("the function table is split across sections; place every .pdata section in one")]
+    SplitFunctionTable,
+    #[error("the function at {first:#010x} overlaps the function at {second:#010x}")]
+    OverlappingFunctions { first: u32, second: u32 },
     #[error("building the XEX failed: {0}")]
     Xex(String),
     #[error(transparent)]

@@ -35,12 +35,21 @@ pub struct Section {
     pub characteristics: u32,
 }
 
+/// A data directory of the optional header.
+#[derive(Clone, Copy, Debug)]
+pub struct DataDirectory {
+    pub rva: u32,
+    pub size: u32,
+}
+
 pub struct PeImage {
     pub image_base: u32,
     pub entry_rva: u32,
     pub section_alignment: u32,
     pub file_alignment: u32,
     pub sections: Vec<Section>,
+    /// The function table (`.pdata`).
+    pub exception_directory: Option<DataDirectory>,
 }
 
 impl PeImage {
@@ -173,9 +182,14 @@ impl PeImage {
         w32(&mut headers, 0x1000); // SizeOfHeapCommit
         w32(&mut headers, 0); // LoaderFlags
         w32(&mut headers, 16); // NumberOfRvaAndSizes
-        for _ in 0..16 {
-            w32(&mut headers, 0); // DataDirectory[i].VirtualAddress
-            w32(&mut headers, 0); // DataDirectory[i].Size
+        const IMAGE_DIRECTORY_ENTRY_EXCEPTION: usize = 3;
+        for index in 0..16 {
+            let directory = match self.exception_directory {
+                Some(directory) if index == IMAGE_DIRECTORY_ENTRY_EXCEPTION => directory,
+                _ => DataDirectory { rva: 0, size: 0 },
+            };
+            w32(&mut headers, directory.rva); // DataDirectory[i].VirtualAddress
+            w32(&mut headers, directory.size); // DataDirectory[i].Size
         }
 
         // Section table.

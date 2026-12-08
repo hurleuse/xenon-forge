@@ -570,13 +570,7 @@ dependencies = [
 [[package]]
 name = "lzxc"
 version = "0.2.0"
-source = "git+https://github.com/landaire/acceleration?rev=0705839ac6c4d78afb0acff321666f40e642c146#0705839ac6c4d78afb0acff321666f40e642c146"
-
-[[package]]
-name = "lzxd"
-version = "0.2.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c17f346186eccb574ba5581acefc514f0c70a642db4f96e245034a0a158a7168"
+source = "git+https://github.com/landaire/acceleration?rev=138ce7e193eba93cf6158b620dc3ae662dc7b6a5#138ce7e193eba93cf6158b620dc3ae662dc7b6a5"
 
 [[package]]
 name = "memchr"
@@ -1401,6 +1395,7 @@ name = "xbox360-video"
 version = "0.2.0"
 dependencies = [
  "xbox360-sys",
+ "xbox360-system",
 ]
 
 [[package]]
@@ -1419,7 +1414,7 @@ dependencies = [
 [[package]]
 name = "xecrypt"
 version = "0.4.0"
-source = "git+https://github.com/landaire/acceleration?rev=0705839ac6c4d78afb0acff321666f40e642c146#0705839ac6c4d78afb0acff321666f40e642c146"
+source = "git+https://github.com/landaire/acceleration?rev=138ce7e193eba93cf6158b620dc3ae662dc7b6a5#138ce7e193eba93cf6158b620dc3ae662dc7b6a5"
 dependencies = [
  "aes",
  "bitflags",
@@ -1443,9 +1438,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenon_lzx"
+version = "0.4.0"
+source = "git+https://github.com/landaire/acceleration?rev=138ce7e193eba93cf6158b620dc3ae662dc7b6a5#138ce7e193eba93cf6158b620dc3ae662dc7b6a5"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "xenon_types"
 version = "0.4.0"
-source = "git+https://github.com/landaire/acceleration?rev=0705839ac6c4d78afb0acff321666f40e642c146#0705839ac6c4d78afb0acff321666f40e642c146"
+source = "git+https://github.com/landaire/acceleration?rev=138ce7e193eba93cf6158b620dc3ae662dc7b6a5#138ce7e193eba93cf6158b620dc3ae662dc7b6a5"
 dependencies = [
  "bitflags",
  "serde",
@@ -1469,16 +1472,17 @@ dependencies = [
 [[package]]
 name = "xex2"
 version = "0.4.0"
-source = "git+https://github.com/landaire/acceleration?rev=0705839ac6c4d78afb0acff321666f40e642c146#0705839ac6c4d78afb0acff321666f40e642c146"
+source = "git+https://github.com/landaire/acceleration?rev=138ce7e193eba93cf6158b620dc3ae662dc7b6a5#138ce7e193eba93cf6158b620dc3ae662dc7b6a5"
 dependencies = [
  "bitflags",
  "byteorder",
  "lzxc",
- "lzxd",
  "num_enum",
  "rootcause",
  "sha-1",
+ "thiserror",
  "xecrypt",
+ "xenon_lzx",
  "xenon_types",
 ]
 

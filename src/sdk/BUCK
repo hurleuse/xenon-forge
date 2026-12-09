@@ -8,10 +8,10 @@ xbox360_c_library(
     header_root = "include",
     headers = glob(["include/**/*.h"]),
     # The thunks include it with the C preprocessor.
-    private_headers = ["thunks/macros.inc"],
+    private_headers = ["//src/crates/xbox360-sys:macros.inc"],
     srcs = select({
-        "//platforms:codegen[ppc64-ilp32]": ["thunks/ppc64.S"],
-        "DEFAULT": ["thunks/ppc32.S"],
+        "//platforms:codegen[ppc64-ilp32]": ["//src/crates/xbox360-sys:ppc64.S"],
+        "DEFAULT": ["//src/crates/xbox360-sys:ppc32.S"],
     }),
     visibility = ["PUBLIC"],
 )
@@ -45,13 +45,20 @@ xbox360_c_library(
     visibility = ["PUBLIC"],
 )
 
-# The thunk library that xbox360-sys assembles.
+# The thunk library that C modules and downstream tooling assemble.
 filegroup(
     name = "thunks",
     srcs = {
-        "macros.inc": "thunks/macros.inc",
-        "ppc32.S": "thunks/ppc32.S",
-        "ppc64.S": "thunks/ppc64.S",
+        "macros.inc": "//src/crates/xbox360-sys:macros.inc",
+        "ppc32.S": "//src/crates/xbox360-sys:ppc32.S",
+        "ppc64.S": "//src/crates/xbox360-sys:ppc64.S",
     },
+    visibility = ["PUBLIC"],
+)
+
+# The thunk and hypercall assembly macros, for downstream SDK extensions.
+alias(
+    name = "macros.inc",
+    actual = "//src/crates/xbox360-sys:macros.inc",
     visibility = ["PUBLIC"],
 )

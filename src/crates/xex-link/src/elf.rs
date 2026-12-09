@@ -7,14 +7,21 @@ use rootcause::IntoReport;
 use crate::error::Result;
 use crate::error::XexLinkError;
 use crate::exports::EXPORT_SECTION;
+use crate::imports::IMPORT_LIBRARY_SECTION;
+use crate::imports::VARIABLE_LIBRARY_SECTION;
 use crate::pe;
 
-/// Convert every loaded ELF section, except the export declarations, into a PE
-/// section relative to `base`.
+/// Convert every loaded ELF section, except linker metadata sections, into a
+/// PE section relative to `base`.
 pub fn collect_sections(elf: &object::File, base: u32) -> Result<Vec<pe::Section>> {
     let mut sections = Vec::new();
     for sec in elf.sections() {
-        if !is_allocated(&sec) || sec.name() == Ok(EXPORT_SECTION) {
+        let metadata = sec.name().is_ok_and(|name| {
+            name == EXPORT_SECTION
+                || is_record_section(name, IMPORT_LIBRARY_SECTION)
+                || is_record_section(name, VARIABLE_LIBRARY_SECTION)
+        });
+        if !is_allocated(&sec) || metadata {
             continue;
         }
 
@@ -114,7 +121,7 @@ pub fn record_section<'data>(
     Ok(Some((sec.address() as u32, data)))
 }
 
-fn is_allocated<'data>(sec: &impl ObjectSection<'data>) -> bool {
+pub(crate) fn is_allocated<'data>(sec: &impl ObjectSection<'data>) -> bool {
     const SHF_ALLOC: u64 = 0x2;
 
     matches!(sec.flags(), SectionFlags::Elf { sh_flags } if sh_flags & SHF_ALLOC != 0)
@@ -124,7 +131,7 @@ fn is_allocated<'data>(sec: &impl ObjectSection<'data>) -> bool {
 /// Whether `name` is `section` or one of its per-record sections
 /// (`section.*`). Linker scripts that do not merge the per-record sections
 /// leave them as separate output sections.
-fn is_record_section(name: &str, section: &str) -> bool {
+pub(crate) fn is_record_section(name: &str, section: &str) -> bool {
     name.strip_prefix(section)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }

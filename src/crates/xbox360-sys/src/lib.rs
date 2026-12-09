@@ -7,7 +7,7 @@
 //! truth for the imports. Each import is declared with
 //! `XBOX360_IMPORT(library, ordinal)`. `src/tools/xbox360-bindgen` runs
 //! bindgen on the headers to make [`ffi`], and reads the annotations to make
-//! the thunk library in `src/sdk/thunks`, which this crate assembles and C
+//! the thunk library in `thunks/`, which this crate assembles and C
 //! titles link. For each function import, the library has a function under
 //! the import's own name, so C and Rust call it as a plain `extern "C"`
 //! function. For each data import, it has the slot `__imp_<name>`.
@@ -92,7 +92,7 @@ pub mod interlocked;
 pub mod mmio;
 pub mod processor;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
-mod signature;
+pub mod signature;
 pub mod status;
 #[cfg(any(target_os = "xbox360", xbox360_docs))]
 mod thunks;

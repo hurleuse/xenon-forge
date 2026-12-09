@@ -22,14 +22,40 @@
 #define XBOX360_EXTERN_C_END
 #endif
 
+#define XBOX360_STR_IMPL(x) #x
+#define XBOX360_STR(x)      XBOX360_STR_IMPL(x)
+
 /*
- * An import of `library` (xboxkrnl, xam or xbdm) by `ordinal`. The thunk
- * library defines a function import under its own name. A data import is
- * declared as its slot, `__imp_<name>`, which holds the address of the
- * export after the loader resolves it.
+ * An import of `library` (xboxkrnl, xam, xbdm, or a library declared with
+ * XBOX360_IMPORT_LIBRARY) by `ordinal`. The thunk library defines a function
+ * import under its own name. A data import is declared as its slot,
+ * `__imp_<name>`, which holds the address of the export after the loader
+ * resolves it.
  */
 #define XBOX360_IMPORT(library, ordinal) \
-    __attribute__((annotate("xbox360_import," #library "," #ordinal)))
+    __attribute__((annotate("xbox360_import," #library "," XBOX360_STR(ordinal))))
+
+/*
+ * Declare a custom import library `ident` for module `module_name` (a string
+ * literal such as "service.xex"), matching the exporter's `import_id` and
+ * packed version fields (0 selects the manifest default). xbox360-bindgen
+ * emits a weak COMDAT `.ximportlibs` descriptor for every library declared
+ * under `--include`; `--gc-sections` drops unreferenced descriptors.
+ */
+#define XBOX360_IMPORT_LIBRARY(ident, module_name, import_id, version, min_version)          \
+    __attribute__((annotate(                                                                 \
+        "xbox360_import_library," #ident "," module_name "," XBOX360_STR(import_id) ","      \
+        XBOX360_STR(version) "," XBOX360_STR(min_version))))                                 \
+    extern const int __xbox360_import_library_decl_##ident
+
+/*
+ * A direct hypervisor system call (`li r0, number; sc`). Accepts at most 8
+ * integer or pointer arguments and an optional integer or pointer result.
+ * xbox360-bindgen generates calling-convention stubs for both ppc32 and
+ * ppc64-ilp32.
+ */
+#define XBOX360_HYPERCALL(number) \
+    __attribute__((annotate("xbox360_hypercall," XBOX360_STR(number))))
 
 #define XBOXKRNL_IMPORT(ordinal) XBOX360_IMPORT(xboxkrnl, ordinal)
 #define XAM_IMPORT(ordinal)      XBOX360_IMPORT(xam, ordinal)

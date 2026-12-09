@@ -121,6 +121,7 @@ def xbox360_toolchains(
     bootstrap_dist(
         name = "llvm-ppc64",
         dist = ppc64_llvm_dist,
+        visibility = ["PUBLIC"],
     )
 
     release_tool(
@@ -189,6 +190,7 @@ def xbox360_toolchains(
         name = "clang-ppc64",
         path = "bin/clang",
         release = ":llvm-ppc64",
+        visibility = ["PUBLIC"],
     )
 
     xbox360_clang(

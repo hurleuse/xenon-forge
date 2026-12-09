@@ -67,6 +67,18 @@ pub enum XexLinkError {
     ExportsWithoutTable { count: usize },
     #[error("thunk references unknown import library index {0}")]
     UnknownLibrary(u8),
+    #[error("import library descriptor at {va:#010x} is invalid: {reason}")]
+    BadImportLibraryDescriptor { va: u32, reason: String },
+    #[error("custom import at {va:#010x} references missing library descriptor {descriptor_va:#010x}")]
+    MissingImportLibrary { va: u32, descriptor_va: u32 },
+    #[error("custom data import at {va:#010x} has no entry in .xvarlibs")]
+    MissingVariableLibrary { va: u32 },
+    #[error("data import at {va:#010x} has more than one entry in .xvarlibs")]
+    DuplicateVariableLibrary { va: u32 },
+    #[error("import library {name:?} is declared with conflicting metadata")]
+    ConflictingImportLibrary { name: String },
+    #[error("module imports from {count} libraries, exceeding the 255-library limit")]
+    TooManyImportLibraries { count: usize },
     #[error("the function table is split across sections; place every .pdata section in one")]
     SplitFunctionTable,
     #[error("the function at {first:#010x} overlaps the function at {second:#010x}")]

@@ -3,8 +3,8 @@
 //!
 //! The headers in `src/sdk/include` are the source of truth. bindgen turns
 //! them into xbox360-sys's `src/ffi.rs`. The imports they annotate with
-//! `XBOX360_IMPORT` become the thunk library, `src/sdk/thunks/ppc32.S` and
-//! `src/sdk/thunks/ppc64.S`, which C and Rust code link to call the imports
+//! `XBOX360_IMPORT` become the thunk library, `src/crates/xbox360-sys/thunks/ppc32.S` and
+//! `src/crates/xbox360-sys/thunks/ppc64.S`, which C and Rust code link to call the imports
 //! as plain `extern "C"` functions.
 
 mod imports;
@@ -17,12 +17,22 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-/// Generate the Rust bindings and import thunks of xbox360-sys.
+/// Generate the Rust bindings and import thunks from annotated C headers.
 #[derive(Parser)]
 struct Args {
-    /// Directory that holds `xbox360/`, passed to clang with `-I`.
+    /// Directory that holds the headers to generate bindings for, passed to clang with `-I`.
     #[arg(long, default_value_os_t = repo_path("src/sdk/include"))]
     include: PathBuf,
+
+    /// Additional base include directories (such as `xbox360/base.h`) passed to clang
+    /// with `-I` but excluded from generated Rust items and thunks.
+    #[arg(long)]
+    base_include: Vec<PathBuf>,
+
+    /// Rust module path imported with `use <path>::*;` when generating overlay bindings
+    /// against `--base-include` headers (for example `xbox360_sys::ffi`).
+    #[arg(long)]
+    base_ffi: Option<String>,
 
     /// Header that includes every other header.
     #[arg(long, default_value_os_t = repo_path("src/sdk/include/xbox360/xbox360.h"))]
@@ -33,12 +43,17 @@ struct Args {
     rust: PathBuf,
 
     /// Thunks for the powerpc (SysV) code generation.
-    #[arg(long, default_value_os_t = repo_path("src/sdk/thunks/ppc32.S"))]
+    #[arg(long, default_value_os_t = repo_path("src/crates/xbox360-sys/thunks/ppc32.S"))]
     thunks_ppc32: PathBuf,
 
     /// Thunks for the powerpc64 ILP32 code generation.
-    #[arg(long, default_value_os_t = repo_path("src/sdk/thunks/ppc64.S"))]
+    #[arg(long, default_value_os_t = repo_path("src/crates/xbox360-sys/thunks/ppc64.S"))]
     thunks_ppc64: PathBuf,
+
+    /// Inline this `macros.inc` file into the generated `.S` files instead of
+    /// emitting `#include "macros.inc"`.
+    #[arg(long)]
+    inline_macros: Option<PathBuf>,
 
     /// Fail if an output differs from what the headers give, instead of
     /// writing it.
@@ -56,28 +71,39 @@ fn repo_path(path: &str) -> PathBuf {
 /// Clang arguments of every parse. The thunks and the bindings use the
 /// powerpc target: its C types have the sizes and alignments of the
 /// powerpc64 ILP32 target.
-fn clang_args(include: &Path) -> Vec<String> {
-    vec![
+fn clang_args(include: &Path, base_includes: &[PathBuf]) -> Vec<String> {
+    let mut args = vec![
         "--target=powerpc-unknown-none-eabi".to_owned(),
         "-ffreestanding".to_owned(),
         "-nostdinc".to_owned(),
         "-std=c11".to_owned(),
         format!("-I{}", include.display()),
-    ]
+    ];
+    for base in base_includes {
+        args.push(format!("-I{}", base.display()));
+    }
+    args
 }
 
-fn bindings(args: &Args, include: &Path) -> Result<String, String> {
-    let header = args.header.to_str().ok_or("the header path is not UTF-8")?;
+fn bindings(
+    args: &Args,
+    header: &Path,
+    include: &Path,
+    base_includes: &[PathBuf],
+) -> Result<String, String> {
+    let header = header.to_str().ok_or("the header path is not UTF-8")?;
     let files = format!(
         "{}/.*",
         escape_regex(include.to_str().ok_or("the include path is not UTF-8")?)
     );
-    let bindings = bindgen::Builder::default()
+    let mut builder = bindgen::Builder::default()
         .header(header)
-        .clang_args(clang_args(include))
+        .clang_args(clang_args(include, base_includes))
         .allowlist_file(files)
         // Defined by C modules, not imported.
         .blocklist_function("DllMain")
+        // Annotation carrier variables from XBOX360_IMPORT_LIBRARY.
+        .blocklist_var("__xbox360_import_library_decl_.*")
         .use_core()
         .ctypes_prefix("core::ffi")
         // xbox360-sys's rust-version.
@@ -93,7 +119,20 @@ fn bindings(args: &Args, include: &Path) -> Result<String, String> {
         .merge_extern_blocks(true)
         .wrap_unsafe_ops(true)
         .formatter(bindgen::Formatter::Prettyplease)
-        .raw_line(GENERATED_RUST)
+        .raw_line(GENERATED_RUST);
+
+    for base in base_includes {
+        let base_regex = format!(
+            "{}/.*",
+            escape_regex(base.to_str().ok_or("a base include path is not UTF-8")?)
+        );
+        builder = builder.blocklist_file(base_regex);
+    }
+    if let Some(base_ffi) = &args.base_ffi {
+        builder = builder.raw_line(format!("use {base_ffi}::*;"));
+    }
+
+    let bindings = builder
         .generate()
         .map_err(|error| format!("bindgen: {error}"))?;
     Ok(bindings.to_string())
@@ -135,10 +174,29 @@ fn run(args: &Args) -> Result<bool, String> {
         .include
         .canonicalize()
         .map_err(|error| format!("{}: {error}", args.include.display()))?;
-    let imports = imports::scan(&args.header, &include, &clang_args(&include))?;
-    let rust = bindings(args, &include)?;
-    let ppc32 = thunks::ppc32(&imports)?;
-    let ppc64 = thunks::ppc64(&imports);
+    let header = args
+        .header
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", args.header.display()))?;
+    let base_includes = args
+        .base_include
+        .iter()
+        .map(|dir| {
+            dir.canonicalize()
+                .map_err(|error| format!("{}: {error}", dir.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let inline_macros = args
+        .inline_macros
+        .as_ref()
+        .map(|path| {
+            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+        })
+        .transpose()?;
+    let scanned = imports::scan(&header, &include, &clang_args(&include, &base_includes))?;
+    let rust = bindings(args, &header, &include, &base_includes)?;
+    let ppc32 = thunks::ppc32(&scanned, inline_macros.as_deref())?;
+    let ppc64 = thunks::ppc64(&scanned, inline_macros.as_deref());
 
     let mut current = true;
     current &= emit(&args.rust, &rust, args.check)?;

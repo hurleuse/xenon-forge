@@ -13,7 +13,9 @@ use crate::error::io;
 use crate::exports::collect_exports;
 use crate::exports::manifest_export_table;
 use crate::imports::DirectImports;
+use crate::imports::collect_import_libraries;
 use crate::imports::collect_thunks;
+use crate::imports::collect_variable_libraries;
 use crate::imports::collect_variables;
 use crate::imports::prepare_direct_imports;
 use crate::layout::image_end;
@@ -50,8 +52,10 @@ pub fn link(config: Config) -> Result<()> {
     let mut sections = collect_sections(&elf, base)?;
     let exception_directory = exception_directory(&mut sections)?;
 
-    let thunks = collect_thunks(&elf)?;
-    let variables = collect_variables(&elf)?;
+    let custom_libraries = collect_import_libraries(&elf)?;
+    let variable_libraries = collect_variable_libraries(&elf)?;
+    let thunks = collect_thunks(&elf, &custom_libraries)?;
+    let variables = collect_variables(&elf, &custom_libraries, &variable_libraries)?;
     let exports = collect_exports(&elf)?;
     let loader_rva = image_end(&sections).div_ceil(page) * page;
     let DirectImports {

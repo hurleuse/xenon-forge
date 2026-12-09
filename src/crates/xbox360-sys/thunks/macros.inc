@@ -149,4 +149,124 @@
 .endif
 .endm
 
+/*
+ * Self-describing custom import library descriptor in .ximportlibs.
+ * xex-link reads these descriptors and excludes .ximportlibs from the PE.
+ */
+.macro xbox360_import_library ident, module_name, import_id, version=0, min_version=0
+.ifndef __xbox360_import_lib_\ident
+	.pushsection .ximportlibs.\ident, "aG", @progbits, __xbox360_import_lib_\ident, comdat
+	.balign 4
+	.weak __xbox360_import_lib_\ident
+	.type __xbox360_import_lib_\ident, @object
+__xbox360_import_lib_\ident:
+	.long 0x58494c42
+	.long \import_id
+	.long \version
+	.long \min_version
+	.long .Lxbox360_import_lib_name_end_\ident - .Lxbox360_import_lib_name_\ident
+.Lxbox360_import_lib_name_\ident:
+	.ascii "\module_name"
+.Lxbox360_import_lib_name_end_\ident:
+	.balign 4
+	.size __xbox360_import_lib_\ident, . - __xbox360_import_lib_\ident
+	.popsection
+.endif
+.endm
+
+.macro xbox360_custom_thunk_words lib, ordinal
+	.long 0x81000000 | (\ordinal)
+	.long __xbox360_import_lib_\lib
+	.long 0x60000000
+	.long 0x4e800020
+.endm
+
+/* A custom library function import that is its thunk (powerpc64 ILP32). */
+.macro xbox360_custom_thunk name, lib, ordinal
+.ifndef \name
+	.pushsection .xthunks.\name, "ax", @progbits
+	.balign 4
+	.weak \name
+	.type \name, @function
+\name:
+	xbox360_custom_thunk_words \lib, \ordinal
+	.size \name, 16
+	.popsection
+.endif
+.endm
+
+/* A custom library data import slot paired with its .xvarlibs link-order entry. */
+.macro xbox360_custom_slot name, lib, ordinal
+.ifndef \name
+	.pushsection .xvars.\name, "awG", @progbits, \name, comdat
+	.balign 4
+	.weak \name
+	.type \name, @object
+	.size \name, 4
+\name:
+.Lxbox360_var_\name:
+	.long 0x80000000 | (\ordinal)
+	.popsection
+	.pushsection .xvarlibs.\name, "aoG", @progbits, .Lxbox360_var_\name, \name, comdat
+	.balign 4
+	.long .Lxbox360_var_\name
+	.long __xbox360_import_lib_\lib
+	.popsection
+.endif
+.endm
+
+/* The end of a SysV stub for a custom library import, and its thunk. */
+.macro xbox360_custom_end name, lib, ordinal
+	.size \name, .-\name
+	.section .xthunks.\name, "ax", @progbits
+	.balign 4
+.Lxbox360_thunk_\name:
+	xbox360_custom_thunk_words \lib, \ordinal
+	.popsection
+.endm
+
+.macro xbox360_custom_stub name, lib, ordinal, kind=word
+.ifndef \name
+	xbox360_function \name
+	xbox360_frame 0x50
+	xbox360_call \name
+	xbox360_result \kind
+	xbox360_return 0x50
+	xbox360_custom_end \name, \lib, \ordinal
+.endif
+.endm
+
+.macro xbox360_custom_noreturn name, lib, ordinal, frame=0x50
+.ifndef \name
+	xbox360_function \name
+.if \frame
+	xbox360_frame \frame
+.endif
+	xbox360_call \name
+	trap
+	xbox360_custom_end \name, \lib, \ordinal
+.endif
+.endm
+
+.macro xbox360_hypercall_function name
+	.pushsection .text.xbox360_hypercall.\name, "ax", @progbits
+	.balign 4
+	.weak \name
+	.type \name, @function
+\name:
+.endm
+
+/* Direct hypervisor syscall stub (powerpc64 ILP32, or SysV with no arg moves). */
+.macro xbox360_hypercall name, number, kind=word
+.ifndef \name
+	xbox360_hypercall_function \name
+	li 0, \number
+	sc
+	xbox360_result \kind
+	blr
+	.size \name, .-\name
+	.popsection
+.endif
+.endm
+
 .endif

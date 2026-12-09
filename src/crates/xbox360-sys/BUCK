@@ -1,19 +1,38 @@
 rust_library(
     name = "xbox360-sys",
-    srcs = glob(["src/**/*.rs"]),
+    srcs = glob(["src/**/*.rs", "thunks/*"]),
     crate = "xbox360_sys",
     crate_root = "src/lib.rs",
     edition = "2024",
-    # The thunk library of src/sdk, as build.rs gives it to Cargo builds.
-    env = {"XBOX360_SDK_THUNKS": "$(location //src/sdk:thunks)"},
     visibility = ["PUBLIC"],
 )
 
 # Host tests of the modules that compile on every target.
 rust_test(
     name = "xbox360-sys-test",
-    srcs = glob(["src/**/*.rs"]),
+    srcs = glob(["src/**/*.rs", "thunks/*"]),
     crate = "xbox360_sys",
     crate_root = "src/lib.rs",
     edition = "2024",
+)
+
+export_file(
+    name = "macros.inc",
+    mode = "reference",
+    src = "thunks/macros.inc",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "ppc32.S",
+    mode = "reference",
+    src = "thunks/ppc32.S",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "ppc64.S",
+    mode = "reference",
+    src = "thunks/ppc64.S",
+    visibility = ["PUBLIC"],
 )

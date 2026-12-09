@@ -42,6 +42,8 @@ SECTIONS {{
 
     . = ALIGN(4);
     .xexports : {{ KEEP(*(.xexports)) }}
+    .ximportlibs : {{ *(.ximportlibs .ximportlibs.*) }}
+    .xvarlibs : {{ *(.xvarlibs .xvarlibs.*) }}
 
     /DISCARD/ : {{ *(.eh_frame) *(.eh_frame_hdr) *(.comment) *(.note .note.*) }}
 }}
